@@ -18,6 +18,7 @@
     import { fade } from "svelte/transition";
     import { ads, type Ad } from "$lib/adsData";
     import FullAdModal from "$lib/components/FullAdModal.svelte";
+    import SignupTip from "$lib/components/SignupTip.svelte";
 
     let { currentUser, onLogout, onShowAuth }: Props = $props();
 
@@ -351,6 +352,8 @@
 	let _loc = $state(get(locale));
 	$effect(() => locale.subscribe(l => (_loc = l)));
 	const tFn = (k: string, options?: { values?: Record<string, unknown> }) => { void _loc; return get(t)(k, options as any); };
+	// בועת "לא רשום עדיין?" כתובה בעברית — מוצגת רק כשהאתר בעברית
+	const isHebrew = $derived(String(_loc || 'he').startsWith('he'));
 
 	// כותרת הבאדג' הכולל - תלויה ב-tFn, ולכן מוגדרת אחריו
 	let totalTitle = $derived(
@@ -589,18 +592,21 @@
                                 {/if}
                             </div>
                         {:else}
-                            <a
-                                href="/profile"
-                                class="relative group flex-shrink-0 flex items-center gap-1 px-2 h-9 rounded-full
-                                       border border-white/30 shadow-md hover:scale-105 transition-transform"
-                                style="background:linear-gradient(135deg,#2563eb,#7c3aed); box-shadow:0 2px 10px rgba(124,58,237,0.45);"
-                                aria-label={tFn("chrome.personal_area")}
-                            >
-                                <svg viewBox="0 0 24 24" fill="white" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" aria-hidden="true">
-                                    <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
-                                </svg>
-                                <span class="text-white text-[11px] font-extrabold whitespace-nowrap">{tFn("chrome.login")}</span>
-                            </a>
+                            <span class="relative inline-flex flex-shrink-0">
+                                <a
+                                    href="/profile"
+                                    class="relative group flex-shrink-0 flex items-center gap-1 px-2 h-9 rounded-full
+                                           border border-white/30 shadow-md hover:scale-105 transition-transform"
+                                    style="background:linear-gradient(135deg,#2563eb,#7c3aed); box-shadow:0 2px 10px rgba(124,58,237,0.45);"
+                                    aria-label={tFn("chrome.personal_area")}
+                                >
+                                    <svg viewBox="0 0 24 24" fill="white" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" aria-hidden="true">
+                                        <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
+                                    </svg>
+                                    <span class="text-white text-[11px] font-extrabold whitespace-nowrap">{tFn("chrome.login")}</span>
+                                </a>
+                                <SignupTip href="/login?redirect=/profile" from="#3b82f6" to="#9333ea" hidden={!isHebrew} />
+                            </span>
                         {/if}
                     </div>
                 </div>
@@ -863,18 +869,22 @@
                             </div>
                         </div>
                     {:else}
-                        <a
-                            href="/profile"
-                            class="relative group flex-shrink-0 flex items-center gap-2 px-4 h-12 rounded-full
-                                   border border-white/30 shadow-md hover:scale-105 transition-transform"
-                            style="background:linear-gradient(135deg,#2563eb,#7c3aed); box-shadow:0 4px 15px rgba(124,58,237,0.4);"
-                            aria-label={tFn("chrome.personal_area")}
-                        >
-                            <svg viewBox="0 0 24 24" fill="white" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" aria-hidden="true">
-                                <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
-                            </svg>
-                            <span class="text-white text-sm font-extrabold whitespace-nowrap">{tFn("chrome.login_personal_area")}</span>
-                        </a>
+                        <!-- אורח: יד ובועה "לא רשום עדיין?" תלויות מתחת לכפתור (בעברית בלבד) -->
+                        <span class="relative inline-flex flex-shrink-0">
+                            <a
+                                href="/profile"
+                                class="relative group flex-shrink-0 flex items-center gap-2 px-4 h-12 rounded-full
+                                       border border-white/30 shadow-md hover:scale-105 transition-transform"
+                                style="background:linear-gradient(135deg,#2563eb,#7c3aed); box-shadow:0 4px 15px rgba(124,58,237,0.4);"
+                                aria-label={tFn("chrome.personal_area")}
+                            >
+                                <svg viewBox="0 0 24 24" fill="white" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" aria-hidden="true">
+                                    <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
+                                </svg>
+                                <span class="text-white text-sm font-extrabold whitespace-nowrap">{tFn("chrome.login_personal_area")}</span>
+                            </a>
+                            <SignupTip href="/login?redirect=/profile" from="#3b82f6" to="#9333ea" hidden={!isHebrew} />
+                        </span>
                     {/if}
                 </div>
             {/if}
