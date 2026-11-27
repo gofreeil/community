@@ -83,12 +83,12 @@
 		if (loose.length === 1) pick(loose[0]);
 	}
 
-	// פוקוס אוטומטי לשדה החיפוש כשהרשימה נפתחת. רק בדסקטופ - בנייד פוקוס
-	// מקפיץ מקלדת שמסתירה את רוב הרשימה למי שרק רוצה לגלול ולבחור
-	function focusOnMount(node: HTMLElement) {
-		try {
-			if (window.matchMedia('(pointer: fine)').matches) setTimeout(() => node.focus(), 0);
-		} catch { /* noop */ }
+	let inputEl = $state<HTMLInputElement | null>(null);
+
+	function pickAndClose(n: string) {
+		pick(n);
+		// בנייד: סוגרים את המקלדת אחרי בחירה
+		inputEl?.blur();
 	}
 </script>
 
@@ -107,46 +107,61 @@
 	{#if name}
 		<input type="hidden" {name} {value} />
 	{/if}
-	<button
-		{id}
-		type="button"
-		{disabled}
-		onclick={() => { open = !open; query = ''; }}
-		class={buttonClass ||
-			'w-full text-right bg-[#070b14] border border-white/10 focus:border-purple-500/50 rounded-xl ' +
-			'px-4 py-3 text-sm transition-colors outline-none flex items-center justify-between gap-2 ' +
-			'disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ' +
-			(value ? 'text-white' : 'text-white/40')}
-	>
-		<span>{value || placeholder || tFn('choose_neighborhood')}</span>
-		<span class="opacity-50 text-xs">▾</span>
-	</button>
+	{#if searchable}
+		<!-- רשימה ארוכה: השדה עצמו הוא שדה הקלדה, כך שנגיעה בו בנייד פותחת
+		     מקלדת מיד ומקצרת את הגלילה (שדה חיפוש פנימי לא קיבל פוקוס בנייד) -->
+		<div class="relative">
+			<input
+				{id}
+				type="text"
+				autocomplete="off"
+				enterkeyhint="done"
+				{disabled}
+				bind:this={inputEl}
+				value={open ? query : value}
+				placeholder={open
+					? value || searchPlaceholder || tFn('profile.nb_search_placeholder')
+					: placeholder || tFn('choose_neighborhood')}
+				onfocus={() => { open = true; query = ''; }}
+				onclick={() => { if (!open) { open = true; query = ''; } }}
+				oninput={(e) => { query = e.currentTarget.value; open = true; }}
+				onkeydown={(e) => {
+					if (e.key === 'Enter') {
+						e.preventDefault();
+						if (filtered.length > 0) pickAndClose(filtered[0]);
+					} else if (e.key === 'Escape') {
+						open = false;
+					}
+				}}
+				class={(buttonClass ||
+					'w-full text-right bg-[#070b14] border border-white/10 focus:border-purple-500/50 rounded-xl ' +
+					'px-4 py-3 text-sm transition-colors outline-none disabled:opacity-40 disabled:cursor-not-allowed') +
+					' text-white placeholder-white/40 cursor-text'}
+			/>
+			<span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 opacity-50 text-xs text-white">▾</span>
+		</div>
+	{:else}
+		<button
+			{id}
+			type="button"
+			{disabled}
+			onclick={() => { open = !open; query = ''; }}
+			class={buttonClass ||
+				'w-full text-right bg-[#070b14] border border-white/10 focus:border-purple-500/50 rounded-xl ' +
+				'px-4 py-3 text-sm transition-colors outline-none flex items-center justify-between gap-2 ' +
+				'disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ' +
+				(value ? 'text-white' : 'text-white/40')}
+		>
+			<span>{value || placeholder || tFn('choose_neighborhood')}</span>
+			<span class="opacity-50 text-xs">▾</span>
+		</button>
+	{/if}
 	{#if open}
 		<ul
 			class="absolute z-50 right-0 left-0 mt-1 max-h-64 overflow-y-auto rounded-xl
 			       bg-[#0f172a] border border-purple-500/30 shadow-2xl"
 			role="listbox"
 		>
-			{#if searchable}
-				<li role="presentation" class="sticky top-0 bg-[#0f172a] p-2 border-b border-white/10">
-					<input
-						type="text"
-						use:focusOnMount
-						bind:value={query}
-						placeholder={searchPlaceholder || tFn('profile.nb_search_placeholder')}
-						onkeydown={(e) => {
-							if (e.key === 'Enter') {
-								e.preventDefault();
-								if (filtered.length > 0) pick(filtered[0]);
-							} else if (e.key === 'Escape') {
-								open = false;
-							}
-						}}
-						class="w-full bg-[#070b14] border border-white/10 focus:border-purple-500/50 rounded-lg
-						       px-3 py-2 text-sm text-white placeholder-white/30 outline-none transition-colors"
-					/>
-				</li>
-			{/if}
 			{#if searchable && query.trim() && filtered.length === 0}
 				<li role="presentation" class="px-4 py-2 text-sm text-white/40">
 					{noResultsLabel || tFn('profile.nb_search_no_results')}
@@ -157,7 +172,7 @@
 				<li
 					role="option"
 					aria-selected={n === value}
-					onmousedown={() => pick(n)}
+					onmousedown={(e) => { e.preventDefault(); pickAndClose(n); }}
 					class="px-4 py-2 text-sm text-white cursor-pointer transition-colors
 					       hover:bg-white/5 {n === value ? 'font-bold text-purple-300' : ''}"
 				>

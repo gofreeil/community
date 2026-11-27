@@ -184,11 +184,18 @@
             {#if f.key === 'city'}
                 <div>
                     <label for="lu-city" class="block text-sm font-medium text-gray-300 mb-1">{tFn(f.labelKey)}</label>
-                    <select id="lu-city" bind:value={city}
-                        class="w-full bg-[#1e293b] border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-purple-500 transition">
-                        <option value="" disabled>{tFn('choose_city')}</option>
-                        {#each cityList as c}<option value={c}>{c}</option>{/each}
-                    </select>
+                    <!-- בורר עם הקלדה: בנייד נגיעה בשדה פותחת מקלדת ומסננת את רשימת הערים -->
+                    <NeighborhoodSelect
+                        id="lu-city"
+                        bind:value={city}
+                        neighborhoods={cityList}
+                        placeholder={tFn('choose_city')}
+                        searchPlaceholder={tRaw('onboarding.city_search_ph')}
+                        noResultsLabel={tRaw('onboarding.city_search_none')}
+                        buttonClass="w-full text-right bg-[#1e293b] border border-white/10 rounded-xl px-4 py-3 text-white
+                                     focus:outline-none focus:border-purple-500 transition
+                                     flex items-center justify-between gap-2 cursor-pointer"
+                    />
                     <p class="text-white/40 text-xs mt-1">{tFn(f.hintKey)}</p>
                 </div>
             {:else if f.key === 'neighborhood'}
