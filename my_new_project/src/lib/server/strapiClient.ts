@@ -322,6 +322,31 @@ export async function getStrapiMeVerdict(jwt: string): Promise<{ user: StrapiUse
 }
 
 /**
+ * קוד כניסה חד-פעמי לאתר חיצוני (חירות TV) עבור בעל ה-JWT. הבאקאנד בודק שכתובת
+ * החזרה מורשית לאותו אתר ומחזיר אותה - רק אליה מפנים.
+ */
+export async function requestExternalSsoCode(
+    jwt: string,
+    client: string,
+    redirectUri: string,
+): Promise<{ ok: true; code: string; redirectUri: string } | { ok: false; status: number }> {
+    try {
+        const res = await fetch(STRAPI_URL + '/api/external-sso/code', {
+            method:  'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jwt}` },
+            body:    JSON.stringify({ client, redirectUri }),
+            signal:  AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        });
+        if (!res.ok) return { ok: false, status: res.status };
+        const data = (await res.json()) as { code?: string; redirectUri?: string };
+        if (!data.code || !data.redirectUri) return { ok: false, status: 502 };
+        return { ok: true, code: data.code, redirectUri: data.redirectUri };
+    } catch {
+        return { ok: false, status: 0 };
+    }
+}
+
+/**
  * מנפיק JWT למשתמש קיים דרך נתיב הבאקאנד המותאם (POST /api/sso/issue-jwt),
  * שמאומת ב-STRAPI_TOKEN (Full Access). זו הדרך היחידה שעובדת ל-SSO של משתמש
  * שאין לו סיסמה ידועה (OAuth/מיזוג): איפוס-סיסמה דרך REST לא מייצר סיסמה שמישה

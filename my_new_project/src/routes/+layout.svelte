@@ -96,7 +96,8 @@
 		data.session?.user
 			? {
 				username:   data.layoutUser?.nickname || data.layoutUser?.name || (data.session.user.name ?? data.session.user.email ?? 'משתמש'),
-				avatar_url: data.layoutUser?.avatar_url ?? data.session.user.image ?? null,
+				// || ולא ??: גם מחרוזת ריקה נופלת לתמונת Google/Facebook ולא לאות הראשונה של השם
+				avatar_url: data.layoutUser?.avatar_url || data.session.user.image || null,
 					name:              data.layoutUser?.name ?? null,
 					email:             data.layoutUser?.email ?? data.session.user.email ?? null,
 					nickname:          data.layoutUser?.nickname ?? null,
