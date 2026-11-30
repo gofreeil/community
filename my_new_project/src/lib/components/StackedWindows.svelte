@@ -4,14 +4,15 @@
     import CoaliEmbed from './CoaliEmbed.svelte';
     import ReferendumBanner from './ReferendumBanner.svelte';
     import NeighborhoodChat from './NeighborhoodChat.svelte';
+    import type { ChatNeighborhood } from '$lib/neighborhoodChat';
 
     interface Props {
         showCoali?: boolean;
-        /** מזהה חדר הצ'אט החי של השכונה (neighborhoodChat.ts); null = מוצגת הדוגמה */
-        chatRoomId?: number | null;
+        /** השכונה שהצ'אט שלה מוצג (neighborhoodChat.ts); null = שכונה לא מוכרת, מוצגת הדוגמה */
+        chatRoom?: ChatNeighborhood | null;
         loggedIn?: boolean;
     }
-    let { showCoali = false, chatRoomId = null, loggedIn = false }: Props = $props();
+    let { showCoali = false, chatRoom = null, loggedIn = false }: Props = $props();
 
     const LS_LAST = 'stackedWindows.lastActive';
 
@@ -205,7 +206,7 @@
                     {$_('home.open_chat')}
                 </h3>
                 <div class="flex-1 min-h-0 overflow-x-hidden overflow-y-auto no-scrollbar">
-                    <NeighborhoodChat roomUsersId={chatRoomId} {loggedIn} />
+                    <NeighborhoodChat room={chatRoom} {loggedIn} />
                 </div>
             </div>
             {#if active !== 'chat'}

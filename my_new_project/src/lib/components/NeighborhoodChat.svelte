@@ -1,36 +1,36 @@
 <script lang="ts">
     import { onDestroy } from 'svelte';
     import { _ } from 'svelte-i18n';
-    import { chatEntryUrl } from '$lib/neighborhoodChat';
+    import { chatEntryUrl, type ChatNeighborhood } from '$lib/neighborhoodChat';
 
     interface Props {
-        /** מזהה החדר של השכונה באתר הטלוויזיה; null = אין לה עדיין צ'אט חי, ומוצגת הדוגמה */
-        roomUsersId?: number | null;
+        /** השכונה שהצ'אט שלה מוצג; null = שכונה לא מוכרת, ומוצגת הדוגמה */
+        room?: ChatNeighborhood | null;
         loggedIn?: boolean;
     }
-    let { roomUsersId = null, loggedIn = false }: Props = $props();
+    let { room = null, loggedIn = false }: Props = $props();
 
-    // הצ'אט החי נטען רק בלחיצה (הדף כבד). נשמר לפי חדר, כך שמעבר לשכונה אחרת סוגר אותו.
-    let openedRoom = $state<number | null>(null);
-    let shownRoom = $state<number | null>(null);
-    const opened = $derived(roomUsersId !== null && openedRoom === roomUsersId);
-    const frameShown = $derived(opened && shownRoom === roomUsersId);
-    const entryUrl = $derived(roomUsersId !== null ? chatEntryUrl(roomUsersId) : '');
+    // הצ'אט החי נטען רק בלחיצה (הדף כבד). נשמר לפי כתובת החדר, כך שמעבר לשכונה אחרת סוגר אותו.
+    let openedUrl = $state('');
+    let shownUrl = $state('');
+    const entryUrl = $derived(room ? chatEntryUrl(room) : '');
+    const opened = $derived(entryUrl !== '' && openedUrl === entryUrl);
+    const frameShown = $derived(opened && shownUrl === entryUrl);
 
     // אם אירוע הטעינה לא מגיע (רשת איטית), לא משאירים את "טוען" מעל המסגרת לנצח
     const SHOW_ANYWAY_MS = 15000;
     let showTimer: ReturnType<typeof setTimeout> | null = null;
 
     function openChat() {
-        if (roomUsersId === null) return;
-        const room = roomUsersId;
-        openedRoom = room;
+        if (!entryUrl) return;
+        const url = entryUrl;
+        openedUrl = url;
         if (showTimer) clearTimeout(showTimer);
-        showTimer = setTimeout(() => { shownRoom = room; }, SHOW_ANYWAY_MS);
+        showTimer = setTimeout(() => { shownUrl = url; }, SHOW_ANYWAY_MS);
     }
 
     function onFrameLoad() {
-        shownRoom = roomUsersId;
+        shownUrl = entryUrl;
         if (showTimer) clearTimeout(showTimer);
     }
 
@@ -90,7 +90,7 @@
             </p>
         </div>
 
-        {#if roomUsersId !== null}
+        {#if room !== null}
             <!-- לשכונה יש צ'אט חי: נטען רק בלחיצה, ורק למי שמחובר -->
             <div class="live-start">
                 {#if loggedIn}
