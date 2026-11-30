@@ -1,6 +1,6 @@
 <script lang="ts">
     import { onDestroy } from 'svelte';
-    import { _ } from 'svelte-i18n';
+    import { _, locale } from 'svelte-i18n';
     import { chatEntryUrl, type ChatNeighborhood } from '$lib/neighborhoodChat';
 
     interface Props {
@@ -13,7 +13,7 @@
     // הצ'אט החי נטען רק בלחיצה (הדף כבד). נשמר לפי כתובת החדר, כך שמעבר לשכונה אחרת סוגר אותו.
     let openedUrl = $state('');
     let shownUrl = $state('');
-    const entryUrl = $derived(room ? chatEntryUrl(room) : '');
+    const entryUrl = $derived(room ? chatEntryUrl(room, $locale?.startsWith('en') ? 'en' : 'he') : '');
     const opened = $derived(entryUrl !== '' && openedUrl === entryUrl);
     const frameShown = $derived(opened && shownUrl === entryUrl);
 

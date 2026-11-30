@@ -54,8 +54,9 @@ const TV_ORIGIN = 'https://tv.gofreeil.com';
  * אצלנו) ומגיע לצ'אט מחובר, וחשבון נפתח לו שם אם אין, בלי להקליד כלום. מי שכבר מחובר שם
  * (לכל חשבון) ממשיך בחשבון שלו, בלי החלפה ובלי חיבור לזהות שלו כאן.
  * לא לאורח: הוא היה מגיע למסך הכניסה שלנו בתוך המסגרת.
+ * lang: שפת האתר, לפיה הטלוויזיה מעצבת את החדר (כיוון וכיתוב בשדה הכתיבה).
  */
-export function chatEntryUrl(room: ChatNeighborhood): string {
-	const query = new URLSearchParams({ city: room.city, neighborhood: room.neighborhood });
+export function chatEntryUrl(room: ChatNeighborhood, lang: 'he' | 'en' = 'he'): string {
+	const query = new URLSearchParams({ city: room.city, neighborhood: room.neighborhood, lang });
 	return `${TV_ORIGIN}/plugin/YotzimLeherut/room.php?${query}`;
 }
