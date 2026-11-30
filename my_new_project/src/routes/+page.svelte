@@ -92,6 +92,7 @@
 
     import { citiesAndNeighborhoods, citiesData } from "$lib/neighborhoodsData";
     import { neighborhoodState } from "$lib/neighborhoodState.svelte";
+    import { chatRoomIdFor } from "$lib/neighborhoodChat";
     import type { PageData } from './$types';
 
     let { data }: { data: PageData } = $props();
@@ -125,6 +126,10 @@
         neighborhoodState.neighborhood === "קרית משה" &&
         neighborhoodState.city === "ירושלים"
     );
+
+    // צ'אט חי רק לשכונות שיש להן חדר (neighborhoodChat.ts); לכל השאר - הדוגמה עם "בקרוב"
+    const chatRoomId = $derived(chatRoomIdFor(neighborhoodState.city, neighborhoodState.neighborhood));
+    const chatLoggedIn = $derived(!!data.session?.user);
 
     // איחוד כל הערים - אם עיר מופיעה פעמיים בנתונים, נאחד את השכונות שלה (ללא כפילויות),
     // וממזגים גם שכונות שאושרו ע"י אדמין (data.approvedNeighborhoods) כדי שיופיעו בבורר.
@@ -707,7 +712,7 @@
                 <div>
                     <JerusalemMap bind:showNeighborhoodsMenu dbItems={data.dbItems} />
                 </div>
-                <StackedWindows {showCoali} />
+                <StackedWindows {showCoali} {chatRoomId} loggedIn={chatLoggedIn} />
             </div>
 
             <!-- Right column (1/4): boards constrained to left column height -->
@@ -915,7 +920,7 @@
                     <LostAndFound items={data.dbItems.filter(i => i.category === 'lost_and_found' && i.city === neighborhoodState.city)} />
                 </div>
             </div>
-            <StackedWindows {showCoali} />
+            <StackedWindows {showCoali} {chatRoomId} loggedIn={chatLoggedIn} />
         </div>
     </section>
 

@@ -1,5 +1,42 @@
 <script lang="ts">
+    import { onDestroy } from 'svelte';
     import { _ } from 'svelte-i18n';
+    import { chatEntryUrl } from '$lib/neighborhoodChat';
+
+    interface Props {
+        /** מזהה החדר של השכונה באתר הטלוויזיה; null = אין לה עדיין צ'אט חי, ומוצגת הדוגמה */
+        roomUsersId?: number | null;
+        loggedIn?: boolean;
+    }
+    let { roomUsersId = null, loggedIn = false }: Props = $props();
+
+    // הצ'אט החי נטען רק בלחיצה (הדף כבד). נשמר לפי חדר, כך שמעבר לשכונה אחרת סוגר אותו.
+    let openedRoom = $state<number | null>(null);
+    let shownRoom = $state<number | null>(null);
+    const opened = $derived(roomUsersId !== null && openedRoom === roomUsersId);
+    const frameShown = $derived(opened && shownRoom === roomUsersId);
+    const entryUrl = $derived(roomUsersId !== null ? chatEntryUrl(roomUsersId) : '');
+
+    // אם אירוע הטעינה לא מגיע (רשת איטית), לא משאירים את "טוען" מעל המסגרת לנצח
+    const SHOW_ANYWAY_MS = 15000;
+    let showTimer: ReturnType<typeof setTimeout> | null = null;
+
+    function openChat() {
+        if (roomUsersId === null) return;
+        const room = roomUsersId;
+        openedRoom = room;
+        if (showTimer) clearTimeout(showTimer);
+        showTimer = setTimeout(() => { shownRoom = room; }, SHOW_ANYWAY_MS);
+    }
+
+    function onFrameLoad() {
+        shownRoom = roomUsersId;
+        if (showTimer) clearTimeout(showTimer);
+    }
+
+    onDestroy(() => {
+        if (showTimer) clearTimeout(showTimer);
+    });
 
     interface ChatMessage {
         id: number;
@@ -22,46 +59,81 @@
 </script>
 
 <div class="chat-wrapper" dir="rtl">
-    <div class="mb-3 p-3 bg-blue-900/20 rounded-lg border border-blue-500/30">
-        <div class="flex items-center gap-2 mb-1">
-            <svg class="w-5 h-5 text-blue-400" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 2C6.48 2 2 6.04 2 11c0 2.6 1.23 4.94 3.2 6.56-.1 1.2-.5 2.86-1.7 4.44 1.9-.2 3.7-.9 5.1-1.9 1.05.3 2.18.46 3.4.46 5.52 0 10-4.04 10-9.56S17.52 2 12 2z"/>
-            </svg>
-            <h4 class="text-white font-bold">{$_('components.nc_header')}</h4>
+    {#if opened}
+        <!-- הצ'אט החי של השכונה (חדר Chat2 באתר הטלוויזיה) -->
+        <div class="live-bar">
+            <a href={entryUrl} target="_blank" rel="noopener" class="live-link">
+                {$_('components.nc_open_new_tab')} <span aria-hidden="true">↗</span>
+            </a>
         </div>
-        <p class="text-gray-400 text-sm">
-            {$_('components.nc_subtitle')}
-        </p>
-    </div>
-
-    <div class="messages no-scrollbar">
-        {#each messages as msg (msg.id)}
-            <div class="msg">
-                <div class="avatar">{initials(msg.name)}</div>
-                <div class="bubble">
-                    <div class="bubble-head">
-                        <span class="msg-name">{msg.name}</span>
-                        <span class="msg-time">{msg.time}</span>
-                    </div>
-                    <p class="msg-text">{msg.text}</p>
-                </div>
+        <div class="live-frame">
+            {#if !frameShown}
+                <p class="live-loading" role="status">{$_('components.nc_loading')}</p>
+            {/if}
+            <iframe
+                src={entryUrl}
+                title={$_('components.nc_frame_title')}
+                class:shown={frameShown}
+                onload={onFrameLoad}
+            ></iframe>
+        </div>
+    {:else}
+        <div class="mb-3 p-3 bg-blue-900/20 rounded-lg border border-blue-500/30">
+            <div class="flex items-center gap-2 mb-1">
+                <svg class="w-5 h-5 text-blue-400" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 2C6.48 2 2 6.04 2 11c0 2.6 1.23 4.94 3.2 6.56-.1 1.2-.5 2.86-1.7 4.44 1.9-.2 3.7-.9 5.1-1.9 1.05.3 2.18.46 3.4.46 5.52 0 10-4.04 10-9.56S17.52 2 12 2z"/>
+                </svg>
+                <h4 class="text-white font-bold">{$_('components.nc_header')}</h4>
             </div>
-        {/each}
-    </div>
+            <p class="text-gray-400 text-sm">
+                {$_('components.nc_subtitle')}
+            </p>
+        </div>
 
-    <div class="composer">
-        <input
-            type="text"
-            placeholder={$_('components.nc_message_placeholder')}
-            class="text-input"
-            aria-label={$_('components.nc_message_aria')}
-            disabled
-        />
-        <button type="button" class="send-btn" aria-label={$_('components.nc_send_aria')} disabled>
-            {$_('components.nc_send')}
-        </button>
-    </div>
-    <p class="soon-note">{$_('components.nc_soon')}</p>
+        {#if roomUsersId !== null}
+            <!-- לשכונה יש צ'אט חי: נטען רק בלחיצה, ורק למי שמחובר -->
+            <div class="live-start">
+                {#if loggedIn}
+                    <button type="button" class="open-btn" onclick={openChat}>
+                        {$_('components.nc_open')}
+                    </button>
+                {:else}
+                    <a class="open-btn" href="/login?redirect=%2F">
+                        {$_('components.nc_login_to_join')}
+                    </a>
+                {/if}
+            </div>
+        {:else}
+            <div class="messages no-scrollbar">
+                {#each messages as msg (msg.id)}
+                    <div class="msg">
+                        <div class="avatar">{initials(msg.name)}</div>
+                        <div class="bubble">
+                            <div class="bubble-head">
+                                <span class="msg-name">{msg.name}</span>
+                                <span class="msg-time">{msg.time}</span>
+                            </div>
+                            <p class="msg-text">{msg.text}</p>
+                        </div>
+                    </div>
+                {/each}
+            </div>
+
+            <div class="composer">
+                <input
+                    type="text"
+                    placeholder={$_('components.nc_message_placeholder')}
+                    class="text-input"
+                    aria-label={$_('components.nc_message_aria')}
+                    disabled
+                />
+                <button type="button" class="send-btn" aria-label={$_('components.nc_send_aria')} disabled>
+                    {$_('components.nc_send')}
+                </button>
+            </div>
+            <p class="soon-note">{$_('components.nc_soon')}</p>
+        {/if}
+    {/if}
 </div>
 
 <style>
@@ -174,5 +246,74 @@
         color: #64748b;
         font-size: 0.7rem;
         margin-top: 0.35rem;
+    }
+
+    /* ----- הצ'אט החי ----- */
+    .live-start {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .open-btn {
+        background: linear-gradient(135deg, #6366f1, #ec4899);
+        color: #fff;
+        font-weight: 700;
+        font-size: 0.95rem;
+        border-radius: 0.75rem;
+        padding: 0.7rem 1.4rem;
+        text-align: center;
+        box-shadow: 0 8px 24px -8px rgba(99, 102, 241, 0.7);
+        transition: filter 150ms ease, transform 150ms ease;
+    }
+    .open-btn:hover {
+        filter: brightness(1.12);
+    }
+    .open-btn:active {
+        transform: scale(0.97);
+    }
+    .live-bar {
+        flex-shrink: 0;
+        display: flex;
+        justify-content: flex-end;
+        padding-bottom: 0.3rem;
+    }
+    .live-link {
+        color: #93c5fd;
+        font-size: 0.72rem;
+    }
+    .live-link:hover {
+        text-decoration: underline;
+    }
+    .live-frame {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+        border-radius: 0.75rem;
+        overflow: hidden;
+        /* דף הצ'אט שקוף: הצבע הזה הוא הרקע שלו */
+        background: #0b1020;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .live-frame iframe {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border: 0;
+        opacity: 0;
+        transition: opacity 200ms ease;
+    }
+    .live-frame iframe.shown {
+        opacity: 1;
+    }
+    .live-loading {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #94a3b8;
+        font-size: 0.85rem;
     }
 </style>

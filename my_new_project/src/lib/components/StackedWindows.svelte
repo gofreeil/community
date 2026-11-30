@@ -7,8 +7,11 @@
 
     interface Props {
         showCoali?: boolean;
+        /** מזהה חדר הצ'אט החי של השכונה (neighborhoodChat.ts); null = מוצגת הדוגמה */
+        chatRoomId?: number | null;
+        loggedIn?: boolean;
     }
-    let { showCoali = false }: Props = $props();
+    let { showCoali = false, chatRoomId = null, loggedIn = false }: Props = $props();
 
     const LS_LAST = 'stackedWindows.lastActive';
 
@@ -202,7 +205,7 @@
                     {$_('home.open_chat')}
                 </h3>
                 <div class="flex-1 min-h-0 overflow-x-hidden overflow-y-auto no-scrollbar">
-                    <NeighborhoodChat />
+                    <NeighborhoodChat roomUsersId={chatRoomId} {loggedIn} />
                 </div>
             </div>
             {#if active !== 'chat'}

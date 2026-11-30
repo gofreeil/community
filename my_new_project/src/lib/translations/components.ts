@@ -137,6 +137,11 @@ export const he = {
         nc_send_aria: "שלח הודעה",
         nc_send: "שלח",
         nc_soon: "בקרוב - צ'אט שכונתי חי לכל השכנים",
+        nc_open: "פתיחת הצ'אט של השכונה",
+        nc_login_to_join: "התחברו כדי להיכנס לצ'אט",
+        nc_loading: "טוען את הצ'אט...",
+        nc_frame_title: "צ'אט השכונה",
+        nc_open_new_tab: "פתיחה בחלון מלא",
 
         // ===== CoaliEmbed =====
         ce_header: "הבע את דעתך במשאלי העם",
@@ -300,6 +305,11 @@ export const en = {
         nc_send_aria: "Send message",
         nc_send: "Send",
         nc_soon: "Coming soon - live neighborhood chat for all neighbors",
+        nc_open: "Open the neighborhood chat",
+        nc_login_to_join: "Log in to join the chat",
+        nc_loading: "Loading the chat...",
+        nc_frame_title: "Neighborhood chat",
+        nc_open_new_tab: "Open in full window",
 
         // ===== CoaliEmbed =====
         ce_header: "Share your opinion in public referendums",
