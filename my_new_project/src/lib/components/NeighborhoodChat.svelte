@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onDestroy } from 'svelte';
+    import { onDestroy, onMount, untrack } from 'svelte';
     import { _, locale } from 'svelte-i18n';
     import { chatEntryUrl, type ChatNeighborhood } from '$lib/neighborhoodChat';
 
@@ -7,10 +7,13 @@
         /** השכונה שהצ'אט שלה מוצג; null = שכונה לא מוכרת, ומוצגת הדוגמה */
         room?: ChatNeighborhood | null;
         loggedIn?: boolean;
+        /** חלון הצ'אט הוא הקדמי בערימת החלונות (StackedWindows) */
+        front?: boolean;
     }
-    let { room = null, loggedIn = false }: Props = $props();
+    let { room = null, loggedIn = false, front = false }: Props = $props();
 
-    // הצ'אט החי נטען רק בלחיצה (הדף כבד). נשמר לפי כתובת החדר, כך שמעבר לשכונה אחרת סוגר אותו.
+    // הצ'אט החי כבד, ולכן בפעם הראשונה נטען רק בלחיצה. מי שכבר פתח אותו בדפדפן הזה מקבל אותו פתוח
+    // לבד כשחלון הצ'אט מוצג על המסך. נשמר לפי כתובת החדר, כך שמעבר לשכונה אחרת סוגר אותו.
     let openedUrl = $state('');
     let shownUrl = $state('');
     const entryUrl = $derived(room ? chatEntryUrl(room, $locale?.startsWith('en') ? 'en' : 'he') : '');
@@ -21,13 +24,38 @@
     const SHOW_ANYWAY_MS = 15000;
     let showTimer: ReturnType<typeof setTimeout> | null = null;
 
+    const USED_KEY = 'neighborhoodChat.used';
+    let wrapper = $state<HTMLElement>();
+    let inView = $state(false);
+
+    function usedBefore() {
+        try { return localStorage.getItem(USED_KEY) === '1'; } catch { return false; }
+    }
+
     function openChat() {
         if (!entryUrl) return;
         const url = entryUrl;
         openedUrl = url;
+        try { localStorage.setItem(USED_KEY, '1'); } catch { /* מצב פרטי: פשוט תוצג שוב הכפתור */ }
         if (showTimer) clearTimeout(showTimer);
         showTimer = setTimeout(() => { shownUrl = url; }, SHOW_ANYWAY_MS);
     }
+
+    // בדף הבית יש שני עותקים של ערימת החלונות (נייד ודסקטופ). המוסתר אף פעם לא "על המסך",
+    // ולכן רק הגלוי נפתח (שתי מסגרות במקביל מתנגשות בכניסה לטלוויזיה).
+    onMount(() => {
+        if (!wrapper || !('IntersectionObserver' in window)) return;
+        const observer = new IntersectionObserver(
+            (entries) => { inView = entries[entries.length - 1].intersectionRatio >= 0.5; },
+            { threshold: [0, 0.5] }
+        );
+        observer.observe(wrapper);
+        return () => observer.disconnect();
+    });
+
+    $effect(() => {
+        if (front && inView && loggedIn && entryUrl && !opened && usedBefore()) untrack(openChat);
+    });
 
     function onFrameLoad() {
         shownUrl = entryUrl;
@@ -58,7 +86,7 @@
     }
 </script>
 
-<div class="chat-wrapper" dir="rtl">
+<div class="chat-wrapper" dir="rtl" bind:this={wrapper}>
     {#if opened}
         <!-- הצ'אט החי של השכונה (חדר Chat2 באתר הטלוויזיה) -->
         <div class="live-bar">

@@ -17,6 +17,8 @@
     const LS_LAST = 'stackedWindows.lastActive';
 
     let active: 'vote' | 'chat' = $state('vote');
+    // לפני ההחלפה הראשונה החלון הקדמי הוא תנוחת פתיחה בלבד, ולא בחירה של המשתמש
+    let settled = $state(false);
     let noAnim = $state(true);
     let stackEl: HTMLElement | undefined = $state();
 
@@ -121,6 +123,7 @@
             requestAnimationFrame(() => requestAnimationFrame(() => {
                 noAnim = false;
                 active = target;
+                settled = true;
             }));
         };
 
@@ -141,6 +144,7 @@
     function bringFront(which: 'vote' | 'chat') {
         if (noAnim) noAnim = false;
         active = which;
+        settled = true;
         try { localStorage.setItem(LS_LAST, which); } catch {}
     }
 </script>
@@ -206,7 +210,7 @@
                     {$_('home.open_chat')}
                 </h3>
                 <div class="flex-1 min-h-0 overflow-x-hidden overflow-y-auto no-scrollbar">
-                    <NeighborhoodChat room={chatRoom} {loggedIn} />
+                    <NeighborhoodChat room={chatRoom} {loggedIn} front={settled && active === 'chat'} />
                 </div>
             </div>
             {#if active !== 'chat'}
