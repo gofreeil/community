@@ -11,6 +11,37 @@
  * והמסגרת מוחלפת בממשק של האתר שקורא וכותב דרך ה-API של Chat2.
  */
 
+import { canonicalCity, effectiveNeighborhoods, normalizeNeighborhoodName } from '$lib/neighborhoodsData';
+
+/** שכונה בצורתה הקבועה: לפיה נשמר החדר באתר הטלוויזיה, ו-title מוצג כשם החדר. */
+export interface ChatNeighborhood {
+	city: string;
+	neighborhood: string;
+	title: string;
+}
+
+/**
+ * השכונה כפי שהיא ברשימה (כולל שכונות שאושרו ע"י מנהל), או null כשאינה בה.
+ * שמות שונים לאותה שכונה ("תל אביב" / "תל אביב יפו", עם או בלי "שכונת") מגיעים לאותו חדר.
+ */
+export function chatNeighborhood(
+	city: string | null | undefined,
+	neighborhood: string | null | undefined,
+	approved?: ReadonlyArray<{ name: string; city: string }> | null
+): ChatNeighborhood | null {
+	const canonCity = canonicalCity(city);
+	if (!canonCity) return null;
+	const list = effectiveNeighborhoods(canonCity, approved);
+	// ביישוב עם שכונה אחת בלבד, מי שלא ציין שכונה שייך אליה
+	const wanted =
+		normalizeNeighborhoodName(neighborhood) ||
+		(list.length === 1 ? normalizeNeighborhoodName(list[0]) : '');
+	const match = wanted ? list.find((n) => normalizeNeighborhoodName(n) === wanted) : undefined;
+	if (!match) return null;
+	const title = match === 'מרכז' && list.length === 1 ? canonCity : `${match}, ${canonCity}`;
+	return { city: canonCity, neighborhood: match, title };
+}
+
 export interface NeighborhoodChatRoom {
 	city: string;
 	neighborhood: string;
