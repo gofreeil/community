@@ -1155,6 +1155,8 @@
 	// הכרטיס נעלם מהרשימה, והסימון נשמר בשרת כדי שלא יחזור ברענון או במכשיר אחר.
 	let communityReqs = $state(untrack(() => (data.communityRequests ?? []).slice()));
 	let alertBusyId = $state("");
+	// כרטיס ב"קריאות שכונה שפרסמתי" שנפתח לקריאה מלאה (התיאור מקוצר ל-2 שורות כברירת מחדל)
+	let expandedReqId = $state<string | null>(null);
 	async function dismissCommunityAlert(id: string) {
 		if (alertBusyId) return;
 		alertBusyId = id;
@@ -4787,7 +4789,14 @@
 											<span class="text-gray-600 text-[10px] flex-shrink-0">{new Date(req.created_at).toLocaleDateString('he-IL')}</span>
 										</div>
 										{#if req.description}
-											<p class="text-gray-400 text-xs line-clamp-2">{req.description}</p>
+											<!-- לחיצה פותחת את כל הטקסט עם שבירות השורה (מזהה, גולש, כתובת, שגיאה, סיווג) -->
+											<button
+												type="button"
+												onclick={() => (expandedReqId = expandedReqId === String(req.id) ? null : String(req.id))}
+												class="block w-full text-start text-gray-400 text-xs cursor-pointer hover:text-gray-300 transition-colors
+													{expandedReqId === String(req.id) ? 'whitespace-pre-line break-words' : 'line-clamp-2'}"
+												aria-expanded={expandedReqId === String(req.id)}
+											>{req.description}</button>
 										{/if}
 										<div class="flex items-center gap-2 flex-wrap mt-1">
 											<span class="inline-block text-[10px] px-2 py-0.5 rounded-full font-bold
