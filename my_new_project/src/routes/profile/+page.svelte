@@ -3955,6 +3955,13 @@
 					{/if}
 				</a>
 				<a
+					href="/admin/chats"
+					class="flex-1 min-w-[160px] text-xs md:text-sm font-bold text-sky-300 hover:text-sky-200 transition-colors cursor-pointer px-3 py-2 rounded-lg hover:bg-sky-500/10 border border-sky-500/30 hover:border-sky-400/50 flex items-center justify-center gap-1.5"
+					title={tFn("profile.chats_title")}
+				>
+					{tFn("profile.chats_short")}
+				</a>
+				<a
 					href="/coordinator"
 					class="flex-1 min-w-[160px] text-xs md:text-sm font-bold text-emerald-300 hover:text-emerald-200 transition-colors cursor-pointer px-3 py-2 rounded-lg hover:bg-emerald-500/10 border border-emerald-500/30 hover:border-emerald-400/50 flex items-center justify-center gap-1.5"
 					title={tFn("profile.coord_area_title")}
@@ -4007,6 +4014,13 @@
 								{data.pendingAdsCount}
 							</span>
 						{/if}
+					</a>
+					<a
+						href="/admin/chats"
+						class="flex-1 min-w-[160px] text-center text-xs md:text-sm font-bold text-sky-300 hover:text-sky-200 transition-colors cursor-pointer px-3 py-2 rounded-lg hover:bg-sky-500/10 border border-sky-500/30 hover:border-sky-400/50"
+						title={tFn("profile.chats_title")}
+					>
+						{tFn("profile.chats_short")}
 					</a>
 				{/if}
 			</div>

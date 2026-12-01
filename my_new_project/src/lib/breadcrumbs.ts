@@ -24,6 +24,7 @@ const LABELS: Record<string, string> = {
 	'/admin': 'admin',
 	'/admin/2fa-setup': 'two_fa_setup',
 	'/admin/ads-review': 'admin_ads_review',
+	'/admin/chats': 'admin_chats',
 	'/admin/incomplete': 'admin_incomplete',
 	'/admin/match-feedback': 'admin_match_feedback',
 	'/admin/news': 'admin_news',
