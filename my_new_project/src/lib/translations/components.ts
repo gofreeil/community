@@ -140,6 +140,8 @@ export const he = {
         nc_open: "פתיחת הצ'אט של השכונה",
         nc_login_to_join: "התחבר כדי להיכנס לצ'אט",
         nc_loading: "טוען את הצ'אט...",
+        nc_failed: "הצ'אט לא נטען",
+        nc_retry: "נסה שוב",
         nc_frame_title: "צ'אט השכונה",
         nc_open_new_tab: "פתיחה בחלון מלא",
 
@@ -308,6 +310,8 @@ export const en = {
         nc_open: "Open the neighborhood chat",
         nc_login_to_join: "Log in to join the chat",
         nc_loading: "Loading the chat...",
+        nc_failed: "The chat didn't load",
+        nc_retry: "Try again",
         nc_frame_title: "Neighborhood chat",
         nc_open_new_tab: "Open in full window",
 

@@ -15,14 +15,113 @@
     // הצ'אט החי כבד, ולכן בפעם הראשונה נטען רק בלחיצה. מי שכבר פתח אותו בדפדפן הזה מקבל אותו פתוח
     // לבד כשחלון הצ'אט מוצג על המסך. נשמר לפי כתובת החדר, כך שמעבר לשכונה אחרת סוגר אותו.
     let openedUrl = $state('');
-    let shownUrl = $state('');
     const entryUrl = $derived(room ? chatEntryUrl(room, $locale?.startsWith('en') ? 'en' : 'he') : '');
     const opened = $derived(entryUrl !== '' && openedUrl === entryUrl);
-    const frameShown = $derived(opened && shownUrl === entryUrl);
 
-    // אם אירוע הטעינה לא מגיע (רשת איטית), לא משאירים את "טוען" מעל המסגרת לנצח
+    // דפי הצ'אט באתר הטלוויזיה שולחים "נטענתי" לדף שמסביב. דף שגיאה של הדפדפן (למשל כשהרשת נפלה לרגע)
+    // לא שולח כלום, ואי אפשר לראות אותו מבחוץ; לכן טעינה בלי ההודעה היא כישלון, והמסגרת נטענת שוב לבד.
+    const RETRY_AFTER_MS = [1500, 5000];
+    const SIGNAL_GRACE_MS = 2000;
+    // הדף הגיע אבל אירוע הטעינה מתעכב (רשת איטית): לא משאירים את "טוען" מעליו
     const SHOW_ANYWAY_MS = 15000;
-    let showTimer: ReturnType<typeof setTimeout> | null = null;
+    // שום סימן חיים: הטעינה תקועה
+    const STUCK_MS = 45000;
+
+    let attempt = $state(0); // מפתח המסגרת: שינוי שלו טוען אותה מחדש
+    let status = $state<'loading' | 'shown' | 'failed'>('loading');
+    let frame = $state<HTMLIFrameElement>();
+    let signalled = false; // הגיעה הודעה מהדף שבטעינה
+    let chatReached = false; // הצ'אט עצמו הגיע: מעברים בתוכו אחר כך כבר לא נבדקים
+    let retries = 0;
+    type Timer = ReturnType<typeof setTimeout> | undefined;
+    let stuckTimer: Timer, graceTimer: Timer, showTimer: Timer, retryTimer: Timer;
+
+    function clearTimers() {
+        for (const timer of [stuckTimer, graceTimer, showTimer, retryTimer]) clearTimeout(timer);
+        stuckTimer = graceTimer = showTimer = retryTimer = undefined;
+    }
+
+    function startLoading() {
+        clearTimers();
+        signalled = false;
+        chatReached = false;
+        status = 'loading';
+        stuckTimer = setTimeout(loadFailed, STUCK_MS);
+    }
+
+    function reload() {
+        attempt += 1;
+        startLoading();
+    }
+
+    function show() {
+        clearTimers();
+        status = 'shown';
+    }
+
+    function loadFailed() {
+        clearTimers();
+        if (retries < RETRY_AFTER_MS.length) {
+            status = 'loading';
+            retryTimer = setTimeout(reload, RETRY_AFTER_MS[retries++]);
+        } else {
+            status = 'failed';
+        }
+    }
+
+    // לחיצה על "נסה שוב", או שהרשת או הדף חזרו
+    function retryNow() {
+        retries = 0;
+        reload();
+    }
+
+    function onMessage(event: MessageEvent) {
+        if (!opened || !frame || event.source !== frame.contentWindow || event.origin !== new URL(entryUrl).origin) return;
+        if (event.data?.source !== 'yl-chat' || event.data.type !== 'ready') return;
+        signalled = true;
+        if (event.data.page === 'chat') {
+            chatReached = true;
+            retries = 0;
+        }
+        if (status === 'shown') return;
+        // הטעינה כבר הסתיימה וחיכינו רק להודעה (או שכבר ויתרנו): הדף כאן
+        if (graceTimer || retryTimer || status === 'failed') {
+            signalled = false;
+            show();
+        } else {
+            clearTimeout(stuckTimer);
+            showTimer ??= setTimeout(show, SHOW_ANYWAY_MS);
+        }
+    }
+
+    // דף של אתר הקהילה עצמו (למשל מסך הכניסה) גלוי לנו, והוא לא שולח הודעה
+    function showsOwnPage() {
+        try {
+            return !!frame?.contentDocument && frame.contentWindow?.location.href !== 'about:blank';
+        } catch {
+            return false;
+        }
+    }
+
+    function onFrameLoad() {
+        if (chatReached || signalled || showsOwnPage()) {
+            signalled = false;
+            show();
+        } else {
+            // מסתירים מיד, כדי שדף שגיאה לא יבהב; ההודעה, אם תגיע, תציג את הדף
+            status = 'loading';
+            clearTimeout(graceTimer);
+            graceTimer = setTimeout(loadFailed, SIGNAL_GRACE_MS);
+        }
+    }
+
+    function onOnline() {
+        if (opened && status !== 'shown') retryNow();
+    }
+
+    function onVisibility() {
+        if (!document.hidden && opened && status === 'failed') retryNow();
+    }
 
     const USED_KEY = 'neighborhoodChat.used';
     let wrapper = $state<HTMLElement>();
@@ -34,11 +133,10 @@
 
     function openChat() {
         if (!entryUrl) return;
-        const url = entryUrl;
-        openedUrl = url;
+        openedUrl = entryUrl;
         try { localStorage.setItem(USED_KEY, '1'); } catch { /* מצב פרטי: פשוט תוצג שוב הכפתור */ }
-        if (showTimer) clearTimeout(showTimer);
-        showTimer = setTimeout(() => { shownUrl = url; }, SHOW_ANYWAY_MS);
+        retries = 0;
+        startLoading();
     }
 
     // בדף הבית יש שני עותקים של ערימת החלונות (נייד ודסקטופ). המוסתר אף פעם לא "על המסך",
@@ -57,14 +155,12 @@
         if (front && inView && loggedIn && entryUrl && !opened && usedBefore()) untrack(openChat);
     });
 
-    function onFrameLoad() {
-        shownUrl = entryUrl;
-        if (showTimer) clearTimeout(showTimer);
-    }
-
-    onDestroy(() => {
-        if (showTimer) clearTimeout(showTimer);
+    // מעבר לשכונה אחרת סוגר את הצ'אט: לא ממשיכים לנסות לטעון אותו
+    $effect(() => {
+        if (!opened) clearTimers();
     });
+
+    onDestroy(clearTimers);
 
     interface ChatMessage {
         id: number;
@@ -86,6 +182,9 @@
     }
 </script>
 
+<svelte:window onmessage={onMessage} ononline={onOnline} />
+<svelte:document onvisibilitychange={onVisibility} />
+
 <div class="chat-wrapper" dir="rtl" bind:this={wrapper}>
     {#if opened}
         <!-- הצ'אט החי של השכונה (חדר Chat2 באתר הטלוויזיה) -->
@@ -95,15 +194,23 @@
             </a>
         </div>
         <div class="live-frame">
-            {#if !frameShown}
+            {#if status === 'loading'}
                 <p class="live-loading" role="status">{$_('components.nc_loading')}</p>
+            {:else if status === 'failed'}
+                <div class="live-failed" role="alert">
+                    <p>{$_('components.nc_failed')}</p>
+                    <button type="button" class="open-btn" onclick={retryNow}>{$_('components.nc_retry')}</button>
+                </div>
             {/if}
-            <iframe
-                src={entryUrl}
-                title={$_('components.nc_frame_title')}
-                class:shown={frameShown}
-                onload={onFrameLoad}
-            ></iframe>
+            {#key attempt}
+                <iframe
+                    bind:this={frame}
+                    src={entryUrl}
+                    title={$_('components.nc_frame_title')}
+                    class:shown={status === 'shown'}
+                    onload={onFrameLoad}
+                ></iframe>
+            {/key}
         </div>
     {:else}
         <div class="mb-3 p-3 bg-blue-900/20 rounded-lg border border-blue-500/30">
@@ -342,8 +449,24 @@
         opacity: 0;
         transition: opacity 200ms ease;
     }
+    .live-frame iframe:not(.shown) {
+        pointer-events: none;
+    }
     .live-frame iframe.shown {
         opacity: 1;
+    }
+    .live-failed {
+        position: absolute;
+        inset: 0;
+        /* מעל המסגרת השקופה */
+        z-index: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.75rem;
+        color: #94a3b8;
+        font-size: 0.9rem;
     }
     .live-loading {
         position: absolute;
