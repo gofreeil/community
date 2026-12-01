@@ -138,7 +138,7 @@ export const he = {
         nc_send: "שלח",
         nc_soon: "בקרוב - צ'אט שכונתי חי לכל השכנים",
         nc_open: "פתיחת הצ'אט של השכונה",
-        nc_login_to_join: "התחברו כדי להיכנס לצ'אט",
+        nc_login_to_join: "התחבר כדי להיכנס לצ'אט",
         nc_loading: "טוען את הצ'אט...",
         nc_frame_title: "צ'אט השכונה",
         nc_open_new_tab: "פתיחה בחלון מלא",
