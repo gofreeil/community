@@ -314,6 +314,16 @@
     .live-link:hover {
         text-decoration: underline;
     }
+    /* טלפון: הקישור "פתיחה בחלון מלא" גדול מספיק לאצבע */
+    @media (pointer: coarse) {
+        .live-link {
+            padding: 0.4rem 0.5rem;
+            font-size: 0.8rem;
+        }
+        .live-bar {
+            padding-bottom: 0;
+        }
+    }
     .live-frame {
         position: relative;
         flex: 1;
