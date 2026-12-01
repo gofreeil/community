@@ -4,6 +4,7 @@ import { isPrivateCategory } from '$lib/itemCategories';
 import { getMapImage } from '$lib/mapImage';
 import { imageStamp } from '$lib/server/inlineImage';
 import { isAdmin } from '$lib/server/auth';
+import { getOpenChats, legacyChats } from '$lib/server/neighborhoodChats';
 import type { PageServerLoad } from './$types';
 
 // extra_fields מלא מכיל תמונות base64 (גלריות פנויים, שעות פתיחה, תגובות...)
@@ -58,14 +59,18 @@ export const load: PageServerLoad = async (event) => {
         } catch {}
     }
 
-    const [dbItemsRes, eventsRes, indexRes] = await Promise.allSettled([
+    const [dbItemsRes, eventsRes, indexRes, chatsRes] = await Promise.allSettled([
         getAllItems(),
         getEvents(userCity ?? undefined),
         getIndexBusinesses(),
+        getOpenChats(),
     ]);
 
     const dbItems = dbItemsRes.status === 'fulfilled' ? dbItemsRes.value : [];
     const events  = eventsRes.status === 'fulfilled'  ? eventsRes.value  : [];
+    // הצ'אטים שמנהל פתח (/admin/chats). בתקלה - רק אלה שנפתחו לפני מסך הניהול, כדי שהדף ייפתח
+    // והצ'אט שכבר פעיל לא ייעלם.
+    const openChats = chatsRes.status === 'fulfilled' ? chatsRes.value : legacyChats();
 
     // עסקי האינדקס (index.gofreeil.com) — כולם חתמו על התנאים ומעניקים הנחה
     // לחברי "יוצאים לחירות", ולכן מיובאים אוטומטית ומוצגים תחת "בעלי מקצוע".
@@ -99,6 +104,7 @@ export const load: PageServerLoad = async (event) => {
             ...indexItems,
         ],
         events,
+        openChats,
         userNeighborhood,
         userCity,
         emergencyTeamCount,

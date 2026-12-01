@@ -2,9 +2,11 @@
  * צ'אט שכונתי חי.
  *
  * כל שכונה = ערוץ אחד באתר הטלוויזיה (tv.gofreeil.com) = חדר Chat2 אחד וקבוע, כמו קבוצת
- * וואטסאפ, בלי קשר לשידור. אין כאן רשימת חדרים: האתר שולח לטלוויזיה את העיר והשכונה
+ * וואטסאפ, בלי קשר לשידור. אין כאן רשימת חדרים קבועה: מנהל פותח צ'אט לשכונה במסך הניהול
+ * (/admin/chats), ומגדיר לו כותרת ותמונה. האתר שולח לטלוויזיה את העיר והשכונה
  * (room.php בפלאגין YotzimLeherut), והיא פותחת את החדר, ובכניסה הראשונה גם את הערוץ שלו,
- * אחרי שאישרה את השכונה מול /api/chat/room-info כאן.
+ * אחרי שאישרה מול /api/chat/room-info שמנהל פתח את הצ'אט של השכונה הזו.
+ * תושב שנכנס לא יוצר חדר: שכונה שאף מנהל לא פתח לה צ'אט אין לה כפתור, והטלוויזיה לא פותחת לה חדר.
  *
  * החדר מוצג ב-iframe שנטען רק בלחיצה (דף הצ'אט כבד: עשרות קבצי סקריפט ועיצוב).
  */
@@ -18,18 +20,27 @@ export interface ChatNeighborhood {
 	title: string;
 }
 
-/**
- * השכונות שהצ'אט שלהן פתוח, "עיר|שכונה". כרגע ניסוי בקרית משה בלבד (החלטת המשתמש, 30.11.2026):
- * לשאר אין כפתור באתר, והטלוויזיה לא פותחת להן חדר (/api/chat/room-info עונה שאין).
- * פתיחה לכל הארץ = מחיקת הרשימה והבדיקה מולה.
- */
-const OPEN_CHATS = ['ירושלים|קרית משה'];
+/** צ'אט פתוח, עם המפתח שלו ("עיר|שכונה" בשמות הקבועים). זה מה שנשלח לדפדפן, בלי תמונה. */
+export interface OpenChat extends ChatNeighborhood {
+	key: string;
+}
 
 /**
- * השכונה כפי שהיא ברשימה (כולל שכונות שאושרו ע"י מנהל), או null כשאינה בה או שהצ'אט שלה
- * עוד לא פתוח. שמות שונים לאותה שכונה ("תל אביב" / "תל אביב יפו", עם או בלי "שכונת") מגיעים לאותו חדר.
+ * צ'אטים שנפתחו לפני שהיה מסך ניהול (החלטת המשתמש, 30.11.2026: ניסוי בקרית משה). נחשבים פתוחים
+ * כל עוד אין להם רשומה במסך הניהול; מרגע שיש (פתוחה או סגורה) הרשומה קובעת.
  */
-export function chatNeighborhood(
+export const LEGACY_OPEN_CHATS = ['ירושלים|קרית משה'];
+
+export function chatKey(city: string, neighborhood: string): string {
+	return `${city}|${neighborhood}`;
+}
+
+/**
+ * השכונה כפי שהיא ברשימה (כולל שכונות שאושרו ע"י מנהל), בשמה הקבוע, עם הכותרת שמתקבלת ממנה
+ * כברירת מחדל; או null כשאינה ברשימה. שמות שונים לאותה שכונה ("תל אביב" / "תל אביב יפו",
+ * עם או בלי "שכונת") מגיעים לאותו מפתח.
+ */
+export function resolveChatNeighborhood(
 	city: string | null | undefined,
 	neighborhood: string | null | undefined,
 	approved?: ReadonlyArray<{ name: string; city: string }> | null
@@ -42,9 +53,26 @@ export function chatNeighborhood(
 		normalizeNeighborhoodName(neighborhood) ||
 		(list.length === 1 ? normalizeNeighborhoodName(list[0]) : '');
 	const match = wanted ? list.find((n) => normalizeNeighborhoodName(n) === wanted) : undefined;
-	if (!match || !OPEN_CHATS.includes(`${canonCity}|${match}`)) return null;
+	if (!match) return null;
 	const title = match === 'מרכז' && list.length === 1 ? canonCity : `${match}, ${canonCity}`;
 	return { city: canonCity, neighborhood: match, title };
+}
+
+/**
+ * הצ'אט הפתוח של השכונה, או null כשאינה ברשימה או שאף מנהל לא פתח לה צ'אט (או שסגר אותו).
+ * הכותרת היא זו שהמנהל הגדיר.
+ */
+export function chatNeighborhood(
+	city: string | null | undefined,
+	neighborhood: string | null | undefined,
+	approved?: ReadonlyArray<{ name: string; city: string }> | null,
+	open?: ReadonlyArray<OpenChat> | null
+): ChatNeighborhood | null {
+	const resolved = resolveChatNeighborhood(city, neighborhood, approved);
+	if (!resolved) return null;
+	const chat = open?.find((c) => c.key === chatKey(resolved.city, resolved.neighborhood));
+	if (!chat) return null;
+	return { city: resolved.city, neighborhood: resolved.neighborhood, title: chat.title || resolved.title };
 }
 
 const TV_ORIGIN = 'https://tv.gofreeil.com';

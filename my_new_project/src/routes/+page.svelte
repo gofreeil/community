@@ -128,7 +128,14 @@
     );
 
     // צ'אט חי לשכונה שנבחרה בדף, אם הצ'אט שלה פתוח (neighborhoodChat.ts); לכל השאר - הדוגמה עם "בקרוב"
-    const chatRoom = $derived(chatNeighborhood(neighborhoodState.city, neighborhoodState.neighborhood));
+    const chatRoom = $derived(
+        chatNeighborhood(
+            neighborhoodState.city,
+            neighborhoodState.neighborhood,
+            (data as any).approvedNeighborhoods,
+            data.openChats
+        )
+    );
     const chatLoggedIn = $derived(!!data.session?.user);
 
     // איחוד כל הערים - אם עיר מופיעה פעמיים בנתונים, נאחד את השכונות שלה (ללא כפילויות),

@@ -464,6 +464,13 @@
 					title="המוצרים החדשים של חנות החירות בטור הפרסומות של כל אתרי הרשת"
 				>
 					🛒 מוצרי החנות
+					</button>
+					<button
+						onclick={() => goto('/admin/chats')}
+						class="relative px-3 md:px-4 py-2.5 md:py-2 rounded-xl bg-sky-500/15 border border-sky-500/40 text-sky-200 hover:bg-sky-500/25 transition-all cursor-pointer font-bold text-sm md:text-base flex items-center justify-center md:justify-start gap-1.5 whitespace-nowrap"
+						title="פתיחה וניהול של הצ'אטים השכונתיים: כותרת, תמונה, סגירה ויומן"
+					>
+						💬 צ'אטים שכונתיים
 				</button>
 				<button
 					onclick={() => goto('/admin/statistics')}
