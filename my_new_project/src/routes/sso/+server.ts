@@ -131,7 +131,7 @@ export const GET: RequestHandler = async ({ locals, url, cookies, request }) => 
 			sameSite: 'lax',
 			secure: true,
 			domain: '.gofreeil.com',
-			maxAge: 60 * 60 * 24 * 90, // 90 ימים
+			maxAge: 60 * 60 * 24 * 365,
 		});
 		throw redirect(302, callback.toString());
 	}
