@@ -266,9 +266,14 @@
 					</div>
 
 					<!-- קישור שכחתי סיסמה -->
-					<div class="text-left mb-4">
+					<div class="flex items-center justify-between gap-3 mb-4">
 						<a href="/forgot-password" class="text-purple-400 hover:text-purple-300 text-sm transition-colors">
 							{tFn('account.forgot_password_link')}
+						</a>
+						<a href="https://wa.me/{data.supportWa}?text={encodeURIComponent(tFn('account.help_wa_msg'))}"
+						   target="_blank" rel="noopener noreferrer"
+						   class="text-emerald-400 hover:text-emerald-300 text-sm transition-colors">
+							{tFn('account.help_wa_btn')}
 						</a>
 					</div>
 

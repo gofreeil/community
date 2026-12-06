@@ -4,6 +4,7 @@ import {
     phoneOtpEnabled, requestPhoneOtp, verifyPhoneOtp,
 } from '$lib/server/strapiClient';
 import { setHandoffCookies } from '$lib/server/authHandoff';
+import { getSupportWhatsapp } from '$lib/server/supportContact';
 import type { PageServerLoad, Actions } from './$types';
 
 /**
@@ -36,7 +37,10 @@ export const load: PageServerLoad = async (event) => {
     let phoneLogin = false;
     try { phoneLogin = await phoneOtpEnabled(); } catch { /* לא זמין */ }
 
+    const supportWa = await getSupportWhatsapp();
+
     return {
+        supportWa,
         redirectTo:  safeRedirect(event.url.searchParams.get('redirect')),
         via:         safeVia(event.url.searchParams.get('via')),
         phoneLogin,
