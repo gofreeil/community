@@ -412,6 +412,10 @@
 				<p class="text-gray-400 text-sm md:text-base mt-1">ניהול משתמשים, תוכן והרשאות</p>
 			</div>
 			<div class="grid grid-cols-2 gap-2 md:flex md:flex-wrap">
+				<a
+					href="https://gofreeil.com/contracts/community_neighborhood"
+					class="px-3 md:px-4 py-2.5 md:py-2 rounded-xl border border-sky-500/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25 transition-all font-bold text-sm md:text-base flex items-center justify-center md:justify-start gap-1.5 whitespace-nowrap"
+				>📜 ההסכם</a>
 				<button
 					onclick={() => goto('/admin/2fa-setup')}
 					class="relative px-3 md:px-4 py-2.5 md:py-2 rounded-xl border transition-all cursor-pointer font-bold text-sm md:text-base flex items-center justify-center md:justify-start gap-1.5 whitespace-nowrap
