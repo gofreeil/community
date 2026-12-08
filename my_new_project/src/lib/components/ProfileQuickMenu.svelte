@@ -9,14 +9,20 @@
     type View = { icon: string; label: string; on?: boolean; pick: () => void };
 
     let {
-        items = [],
-        views = [],
+        items: base = [],
+        adminItems = [],
+        userToggle = undefined,
+        views: custom = [],
         viewsTitle = 'החלפת חיבור / תצוגה:',
         selector = 'header a[href^="/profile"]',
         back = undefined,
         backLabel = '👻 תצוגת אורח · חזרה לניהול',
     }: {
         items?: Item[];
+        /** מוצגים רק כשהצופה מנהל/ת (לפי userToggle) */
+        adminItems?: Item[];
+        /** אתרים עם מתג "משתמש רגיל" (ViewAsUser): admin ידוע מראש, או uid ונשאל את /api/view-as */
+        userToggle?: { admin?: boolean; uid?: string | number | null };
         views?: View[];
         viewsTitle?: string;
         selector?: string;
@@ -27,6 +33,50 @@
     let pos = $state<{ top: number; left: number } | null>(null);
     let menuEl = $state<HTMLElement | null>(null);
     let hot = $state('');
+
+    let asUser = $state(false);
+    let asked = $state(false);
+    const isAdmin = $derived(userToggle?.admin ?? asked);
+
+    $effect(() => {
+        if (!userToggle) return;
+        const id = userToggle.uid ? String(userToggle.uid) : '';
+        asUser = /(?:^|;\s*)view_as_user=1(?:;|$)/.test(document.cookie);
+        if (asUser || userToggle.admin !== undefined || !id) return;
+        const key = `vau:${id}`;
+        (async () => {
+            try {
+                const hit = sessionStorage.getItem(key);
+                if (hit !== null) {
+                    asked = hit === '1';
+                    return;
+                }
+                const res = await fetch('/api/view-as');
+                asked = res.ok && !!(await res.json()).admin;
+                sessionStorage.setItem(key, asked ? '1' : '0');
+            } catch {
+                /* בלי רשת - בלי אפשרויות ניהול */
+            }
+        })();
+    });
+
+    function setAsUser(on: boolean) {
+        document.cookie = on
+            ? 'view_as_user=1; path=/; max-age=86400; SameSite=Lax'
+            : 'view_as_user=; path=/; max-age=0; SameSite=Lax';
+        if (on && /^\/(admin|dashboard)(\/|$)/.test(location.pathname)) location.href = '/';
+        else location.reload();
+    }
+
+    const items = $derived(isAdmin && !asUser ? [...base, ...adminItems] : base);
+    const views = $derived<View[]>(
+        custom.length || !userToggle || !(isAdmin || asUser)
+            ? custom
+            : [
+                  { icon: '🛡️', label: 'התחבר כאדמין', on: !asUser, pick: () => setAsUser(false) },
+                  { icon: '👤', label: 'התחבר כמשתמש מחובר', on: asUser, pick: () => setAsUser(true) },
+              ],
+    );
 
     const PULL = 22; // כמה האצבע צריכה לרדת כדי לפתוח
 
