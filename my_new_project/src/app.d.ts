@@ -13,6 +13,9 @@ declare global {
         }
         interface Locals {
             auth: () => Promise<import('@auth/sveltekit').Session | null>;
+            /** התפקיד האמיתי והמזהה של מנהל/ת בזמן החלפת תצוגה (viewAs) */
+            viewAsReal?: string;
+            viewAsId?: string;
         }
         interface PageData {
             session?: import('@auth/sveltekit').Session | null;

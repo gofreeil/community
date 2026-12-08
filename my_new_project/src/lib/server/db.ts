@@ -5,6 +5,7 @@
 // ============================================================
 
 import { randomBytes } from 'node:crypto';
+import { maskOwnRole } from './viewAs';
 import { strapiGet, strapiGetAll, strapiPost, strapiPut, strapiDelete, StrapiContentTypeError, findStrapiUpUsers, findStrapiUpUsersAll, updateStrapiUpUser } from './strapiClient.js';
 import { DEFAULT_DISCOUNT_CODES, type DiscountCode } from '$lib/discountCodes';
 import { isPrivateCategory } from '$lib/itemCategories';
@@ -2030,7 +2031,7 @@ export async function getUserById(id: string, _jwt?: string): Promise<DbUser | u
     // לא משאירים "לא קיים" ב-cache ל-15 שניות: ייתכן שזה כשל הרשאה/רשת רגעי
     // (למשל STRAPI_TOKEN לא תקף שניות אחרי restart) — הקריאה הבאה תנסה שוב מיד
     if (user === undefined) invalidate(`user:${id}`);
-    return user;
+    return maskOwnRole(id, user);
 }
 
 /**

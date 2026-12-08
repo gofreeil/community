@@ -8,6 +8,8 @@ import {
 } from '$lib/server/totp';
 import { getUserTotpSecret } from '$lib/server/db';
 import { invalidateBefore } from '$lib/server/cache';
+import { viewModeOf, maskRole } from '$lib/server/viewAs';
+import { VIEW_AS_COOKIE } from '$lib/viewAs';
 import { newErrorRef, resolveActor, notifySuperAdminsOfError } from '$lib/server/errorAlert';
 
 /**
@@ -71,6 +73,28 @@ const memoizeAuth: Handle = async ({ event, resolve }) => {
     return resolve(event);
 };
 
+/** "החלפת חיבור / תצוגה" למנהלים: מוריד את הסשן לפי העוגייה (viewAs.ts) */
+const viewAs: Handle = async ({ event, resolve }) => {
+    const mode = viewModeOf(event.cookies.get(VIEW_AS_COOKIE));
+    const original = event.locals.auth;
+    // נתיבי auth נשארים אמיתיים, כדי שהתנתקות והתחברות יעבדו כרגיל
+    if (!mode || typeof original !== 'function' || event.url.pathname.startsWith('/api/auth')) {
+        return resolve(event);
+    }
+    let memo: Promise<unknown> | null = null;
+    event.locals.auth = (() =>
+        (memo ??= Promise.resolve(original()).then((session) => {
+            const u = session?.user;
+            // רק למנהל/ת: עוגייה שנשארה בדפדפן לא משפיעה על משתמש אחר
+            if (!session || !u || !u.role || u.role === 'user') return session;
+            event.locals.viewAsReal = u.role;
+            event.locals.viewAsId = u.id;
+            if (mode === 'guest') return null;
+            return { ...session, user: { ...u, role: maskRole(u.role, mode) } };
+        }))) as typeof original;
+    return resolve(event);
+};
+
 /** בדיקת חסימה - אם המשתמש banned מפנים לדף חסימה */
 const checkBanned: Handle = async ({ event, resolve }) => {
     // לא חוסם את דף החסימה עצמו, login, ו-API של auth
@@ -109,7 +133,7 @@ const ssoAutoAdopt: Handle = async ({ event, resolve }) => {
         path.startsWith('/sso-adopt') ||
         path === '/login' || path === '/register' || path === '/banned';
 
-    if (isHtmlGet && hasShared && !alreadyTried && !excluded) {
+    if (isHtmlGet && hasShared && !alreadyTried && !excluded && !event.cookies.get(VIEW_AS_COOKIE)) {
         let loggedIn = false;
         try {
             const session = await event.locals.auth();
@@ -359,7 +383,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     }
 
     try {
-        return withSecurityHeaders(await sequence(readYourWrites, authHandle, skipAuthWhenAnonymous, memoizeAuth, ssoAutoAdopt, adminGate, coordinatorGate, checkBanned, setStrApiCookie)({ event, resolve }));
+        return withSecurityHeaders(await sequence(readYourWrites, authHandle, skipAuthWhenAnonymous, memoizeAuth, viewAs, ssoAutoAdopt, adminGate, coordinatorGate, checkBanned, setStrApiCookie)({ event, resolve }));
     } catch (err) {
         console.warn('[hooks] auth handle threw - continuing anonymously:', err);
         // fallback: מגדיר auth בטוח כדי שקוד downstream לא יזרוק TypeError

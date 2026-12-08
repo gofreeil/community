@@ -2,6 +2,8 @@ import { redirect } from '@sveltejs/kit';
 import type { LayoutServerLoad } from './$types';
 import { getUserById, getNeighborhoods, maybeSendTierUpgradeMessage } from '$lib/server/db';
 import { needsNeighborhood, isNeighborhoodGateExempt, NEIGHBORHOOD_GATE_TARGET } from '$lib/neighborhoodGate';
+import { viewModeOf } from '$lib/server/viewAs';
+import { VIEW_AS_COOKIE } from '$lib/viewAs';
 import { listApprovedLive, computeAdSlots, computeAdExtraSlots, adImageUrl } from '$lib/server/adsStore';
 
 /**
@@ -114,5 +116,11 @@ export const load: LayoutServerLoad = async (event) => {
         ? neighborhoodsRes.value.map(n => ({ name: n.name, city: n.city, lat: n.lat, lng: n.lng }))
         : [];
 
-    return { session, layoutUser, approvedAds, approvedNeighborhoods };
+    // "החלפת חיבור / תצוגה": התפקיד האמיתי והמצב הנוכחי, למנהלים בלבד
+    const realRole = event.locals.viewAsReal ?? session?.user?.role;
+    const viewAs = realRole === 'super_admin' || realRole === 'neighborhood_admin'
+        ? { real: realRole, mode: event.locals.viewAsReal ? viewModeOf(event.cookies.get(VIEW_AS_COOKIE)) : null }
+        : null;
+
+    return { session, layoutUser, approvedAds, approvedNeighborhoods, viewAs };
 };

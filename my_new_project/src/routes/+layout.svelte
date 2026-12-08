@@ -11,6 +11,8 @@
 	import Footer from "$lib/components/Footer.svelte";
 	import CoinAnimation from "$lib/components/CoinAnimation.svelte";
 	import MobileAdsDrawer from "$lib/components/MobileAdsDrawer.svelte";
+	import ProfileQuickMenu from '$lib/components/ProfileQuickMenu.svelte';
+	import { switchView } from '$lib/viewAs';
 	import MobileAdPopup from "$lib/components/MobileAdPopup.svelte";
 	import ImageCropper from "$lib/components/ImageCropper.svelte";
 	import WelcomeScreen from "$lib/components/WelcomeScreen.svelte";
@@ -28,6 +30,34 @@
 	import { browser } from "$app/environment";
 
 	let { children, data } = $props();
+
+	// קיצורי הדרך בלחיצה וגרירה על כפתור הפרופיל בנייד
+	const quickItems = $derived.by(() => {
+		if (!data.session?.user) return [];
+		const role = data.session.user.role;
+		return [
+			{ href: '/profile?tab=messages', icon: '💬', label: $_('profile.tab_messages') },
+			{ href: '/profile?tab=items', icon: '💼', label: $_('profile.tab_items') },
+			{ href: '/profile?tab=profile', icon: '👤', label: $_('profile.tab_profile') },
+			{ href: '/profile?tab=levels', icon: '🔑', label: $_('profile.tab_levels') },
+			{ href: '/profile?tab=feedback', icon: '✉️', label: $_('profile.tab_feedback') },
+			...(role === 'super_admin' ? [{ href: '/admin', icon: '🛡️', label: 'ניהול' }] : []),
+			...(role === 'super_admin' || role === 'neighborhood_admin'
+				? [{ href: '/admin/chats', icon: '🏘️', label: "צ'אטים שכונתיים" }]
+				: []),
+		];
+	});
+	const quickViews = $derived.by(() => {
+		const v = data.viewAs;
+		if (!v) return [];
+		const isSuper = v.real === 'super_admin';
+		return [
+			...(isSuper ? [{ icon: '👑', label: 'התחבר כסופר אדמין', on: !v.mode, pick: () => switchView(null) }] : []),
+			{ icon: '🛡️', label: 'התחבר כאדמין', on: isSuper ? v.mode === 'admin' : !v.mode, pick: () => switchView(isSuper ? 'admin' : null) },
+			{ icon: '👤', label: 'התחבר כמשתמש מחובר', on: v.mode === 'user', pick: () => switchView('user') },
+			{ icon: '👻', label: 'הכנס כאורח', pick: () => switchView('guest') },
+		];
+	});
 
 	// הגנה גלובלית מפני "לחצתי ושום דבר לא קרה": כשהדפדפן חוסם שליחת טופס
 	// בגלל שדה חובה, גוללים אל השדה, מבליטים אותו ומסבירים מה חסר. בלי זה
@@ -201,6 +231,11 @@
 	<WelcomeScreen userName={data.session.user.name ?? ""} />
 {/if}
 <MobileAdsDrawer currentUser={currentUser} layoutUser={data.layoutUser} />
+<ProfileQuickMenu
+	items={quickItems}
+	views={quickViews}
+	back={data.viewAs?.mode === 'guest' ? () => switchView(null) : undefined}
+/>
 <MobileAdPopup />
 <!-- הורדת האפליקציה: כפתור צף במובייל עד שנלחץ -->
 <InstallApp floating />
