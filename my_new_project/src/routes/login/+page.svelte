@@ -3,10 +3,12 @@
 	import { get } from 'svelte/store';
 	import { t, locale } from 'svelte-i18n';
 	import { enhance } from '$app/forms';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import InAppBrowserNotice from '$lib/components/InAppBrowserNotice.svelte';
 	import MatchmakerJoinBanner from '$lib/components/MatchmakerJoinBanner.svelte';
 	import { peekReturn } from '$lib/postAuthReturn';
+	import { forgiving } from '$lib/forgivingEnhance';
+	import { checkForm } from '$lib/formCheck';
 
 	let { data, form } = $props();
 
@@ -21,7 +23,9 @@
 	let loadingProvider = $state<'google' | 'facebook' | 'credentials' | 'phone' | null>(null);
 	let showPassword    = $state(false);
 	let credError       = $state<string | null>(null);
-	let emailValue      = $state('');
+	// svelte-ignore state_referenced_locally -- ערך התחלתי בלבד (הגיע מהרשמה שנכשלה על 'האימייל כבר רשום'); אחר כך המשתמש שולט
+	let emailValue      = $state(data.email ?? '');
+	let credForm        = $state<HTMLFormElement | null>(null);
 	let passwordValue   = $state('');
 	let emailInput      = $state<HTMLInputElement | null>(null);
 
@@ -31,6 +35,11 @@
 	let phoneOpen  = $state(!!data.via);
 	let phoneValue = $state('');
 	const phoneSent = $derived(!!form?.phoneSent);
+
+	/** גולל אל הודעת השגיאה שבראש הכרטיס - בנייד עם מקלדת פתוחה היא מחוץ למסך */
+	function showLoginError() {
+		document.getElementById('login-error')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+	}
 
 	// פוקוס אוטומטי על שדה האימייל - פחות קליקים, פחות בלבול
 	onMount(() => { if (!phoneOpen) emailInput?.focus(); });
@@ -158,7 +167,7 @@
 						{#if form?.resent}
 							<p class="text-green-400 text-sm font-medium">{tFn('account.resend_sent')}</p>
 						{:else}
-							<form method="POST" action="?/resendConfirmation" use:enhance>
+							<form method="POST" action="?/resendConfirmation" use:enhance={forgiving()}>
 								<input type="hidden" name="email" value={form.email ?? emailValue} />
 								<button type="submit" class="px-4 py-2 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-200 text-sm font-semibold hover:bg-amber-500/30 transition cursor-pointer">
 									{tFn('account.resend_confirmation_btn')}
@@ -186,10 +195,18 @@
 				{/if}
 
 				<!-- 1. טופס אימייל/סיסמה - בחירה ראשונה -->
-				<form method="POST" action="?/credentials" use:enhance={() => {
+				<!-- novalidate + בדיקה משלנו: בדפדפנים הפנימיים של וואטסאפ/טלגרם בועת ה-required לא מוצגת -->
+				<form method="POST" action="?/credentials" bind:this={credForm} novalidate use:enhance={forgiving(({ cancel }) => {
+					credError = null;
+					const check = checkForm(credForm, { email: 'אימייל', password: 'סיסמה' });
+					if (check.problems.length) {
+						credError = check.summary;
+						cancel();
+						void tick().then(() => { showLoginError(); check.first?.focus({ preventScroll: true }); });
+						return;
+					}
 					isLoading = true;
 					loadingProvider = 'credentials';
-					credError = null;
 					return async ({ result, update }) => {
 						if (result.type === 'success') {
 							// הסיסמה כבר אומתה בשרת ועוגיית strapi_jwt נשתלה -
@@ -209,9 +226,15 @@
 							isLoading = false;
 							loadingProvider = null;
 							await update();
+							// כשל כניסה: ההודעה בראש הכרטיס - גוללים אליה ומחזירים את הפוקוס לסיסמה
+							if (result.type === 'failure') {
+								await tick();
+								showLoginError();
+								document.getElementById('password')?.focus({ preventScroll: true });
+							}
 						}
 					};
-				}}>
+				}, { onError: (m) => { credError = m; void tick().then(showLoginError); } })}>
 					<div class="mb-4">
 						<label for="email" class="block text-sm font-medium text-gray-400 mb-2">{tFn("email")}</label>
 						<input
@@ -333,15 +356,13 @@
 
 							{#if !phoneSent}
 								<!-- שלב 1: נייד → שליחת קוד -->
-								<form method="POST" action="?/phoneRequest" use:enhance={() => {
+								<form method="POST" action="?/phoneRequest" use:enhance={forgiving(() => {
 									isLoading = true;
 									loadingProvider = 'phone';
 									return async ({ update }) => {
-										isLoading = false;
-										loadingProvider = null;
-										await update({ reset: false });
+										try { await update({ reset: false }); } finally { isLoading = false; loadingProvider = null; }
 									};
-								}}>
+								})}>
 									<label for="phone" class="block text-sm font-medium text-gray-400 mb-2">{tFn('account.phone_label')}</label>
 									<input
 										id="phone"
@@ -375,7 +396,7 @@
 								</form>
 							{:else}
 								<!-- שלב 2: קוד → אימות וכניסה -->
-								<form method="POST" action="?/phoneVerify" use:enhance={() => {
+								<form method="POST" action="?/phoneVerify" use:enhance={forgiving(() => {
 									isLoading = true;
 									loadingProvider = 'phone';
 									credError = null;
@@ -383,12 +404,10 @@
 										if (result.type === 'success') {
 											await finishPhoneLogin(!!(result.data as { phoneCreated?: boolean })?.phoneCreated);
 										} else {
-											isLoading = false;
-											loadingProvider = null;
-											await update({ reset: false });
+											try { await update({ reset: false }); } finally { isLoading = false; loadingProvider = null; }
 										}
 									};
-								}}>
+								})}>
 									<input type="hidden" name="phone" value={form?.phoneValue ?? phoneValue} />
 									<p class="text-green-300 text-xs font-medium mb-3 text-center">
 										✓ {tFn('account.phone_sent_to')} <span dir="ltr">{form?.phoneMasked ?? ''}</span>
@@ -401,8 +420,7 @@
 										type="text"
 										inputmode="numeric"
 										autocomplete="one-time-code"
-										pattern="[0-9]*"
-										maxlength="6"
+										maxlength="12"
 										required
 										autofocus
 										placeholder="••••••"
@@ -429,10 +447,12 @@
 								</form>
 								<!-- שליחה חוזרת / החלפת מספר -->
 								<div class="flex items-center justify-center gap-4 text-xs">
-									<form method="POST" action="?/phoneRequest" use:enhance={() => {
+									<form method="POST" action="?/phoneRequest" use:enhance={forgiving(() => {
 										isLoading = true;
-										return async ({ update }) => { isLoading = false; await update({ reset: false }); };
-									}}>
+										return async ({ update }) => {
+											try { await update({ reset: false }); } finally { isLoading = false; }
+										};
+									})}>
 										<input type="hidden" name="phone" value={form?.phoneValue ?? phoneValue} />
 										<button type="submit" disabled={isLoading} class="text-gray-400 hover:text-gray-200 underline cursor-pointer disabled:opacity-60">
 											{tFn('account.phone_resend')}

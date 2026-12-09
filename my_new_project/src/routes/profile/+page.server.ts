@@ -402,7 +402,12 @@ export const actions: Actions = {
         const neighborhoodToSave = neighborhood || customLocation;
 
         if (!name || name.length < 2) {
-            return fail(400, { error: 'שם חייב להכיל לפחות 2 תווים' });
+            return fail(400, { error: 'שם חייב להכיל לפחות 2 תווים', field: 'name' });
+        }
+        // אימייל שהתרוקן לא מפיל את השמירה כולה - משאירים את הקיים (ראו email: email || undefined למטה).
+        // כתובת שנראית לא תקינה: אומרים מה לתקן, במקום "שגיאה בעדכון הפרופיל" כללית.
+        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            return fail(400, { error: 'כתובת האימייל לא נראית תקינה - בדקו שאין טעות הקלדה, לדוגמה name@example.com', field: 'email' });
         }
 
         // מצב השכונה הקודם - כדי לזהות אם המשתמש *עכשיו* קובע/משנה שכונה
@@ -421,7 +426,7 @@ export const actions: Actions = {
         try {
             await updateUserProfile(session.user.id, {
                 name,
-                email,
+                email: email || undefined,
                 nickname,
                 phone,
                 city,
@@ -627,8 +632,14 @@ export const actions: Actions = {
 
             invalidateCachedUser(session.user.id);
             return { success: true };
-        } catch {
-            return fail(500, { error: 'שגיאה בעדכון הפרופיל' });
+        } catch (e) {
+            // לא בולעים: ביומן הסיבה, ופירוט מה נשלח (אורכי שדות) נרשם ב-strapiClient. בלי תוכן אישי.
+            const msg = e instanceof Error ? e.message : String(e);
+            console.error('[profile] updateProfile failed:', msg.slice(0, 300));
+            if (/email already taken/i.test(msg)) {
+                return fail(400, { error: 'כתובת האימייל הזו כבר רשומה אצל משתמש אחר - הזינו כתובת אחרת.', field: 'email' });
+            }
+            return fail(500, { error: 'שגיאה בעדכון הפרופיל - מה שמילאתם נשמר בטופס, נסו שוב בעוד רגע.' });
         }
     },
 
@@ -644,7 +655,8 @@ export const actions: Actions = {
             await updateUserProfile(session.user.id, { status });
             invalidateCachedUser(session.user.id);
             return { success: true };
-        } catch {
+        } catch (e) {
+            console.error('[profile] updateStatus failed:', e instanceof Error ? e.message.slice(0, 300) : e);
             return fail(500, { error: 'שגיאה בעדכון סטטוס' });
         }
     },
@@ -695,15 +707,21 @@ export const actions: Actions = {
                     sent_at:    new Date().toISOString(),
                 },
             });
-            // שלח הודעת אישור לתיבת ההודעות של המשתמש
-            await createItem({
-                category:    'message',
-                label:       'פנייתך התקבלה',
-                description: 'תודה על פנייתך! הצוות של יוצאים לחירות יחזור אליך בהקדם.',
-                user_id:     session.user.id,
-            });
+            // שלח הודעת אישור לתיבת ההודעות של המשתמש. הפנייה כבר נשמרה - כישלון באישור לא הופך
+            // אותה ל"נכשלה" (המשתמש היה שולח שוב ויוצר כפילות אצל הצוות)
+            try {
+                await createItem({
+                    category:    'message',
+                    label:       'פנייתך התקבלה',
+                    description: 'תודה על פנייתך! הצוות של יוצאים לחירות יחזור אליך בהקדם.',
+                    user_id:     session.user.id,
+                });
+            } catch (e) {
+                console.warn('[profile] sendFeedback confirmation message failed:', e instanceof Error ? e.message.slice(0, 300) : e);
+            }
             return { feedbackSuccess: true };
-        } catch {
+        } catch (e) {
+            console.error(`[profile] sendFeedback failed | textLen=${text.length}:`, e instanceof Error ? e.message.slice(0, 300) : e);
             return fail(500, { feedbackError: 'שגיאה בשליחת הפנייה, נסה שוב' });
         }
     },

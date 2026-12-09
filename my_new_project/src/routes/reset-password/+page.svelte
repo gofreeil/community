@@ -3,10 +3,18 @@
     import { signIn } from '@auth/sveltekit/client';
     import { _ } from 'svelte-i18n';
     import type { ActionData, PageData } from './$types';
+    import { tick } from 'svelte';
+    import { forgiving } from '$lib/forgivingEnhance';
+    import { checkForm, revealFeedback } from '$lib/formCheck';
 
     let { form, data }: { form: ActionData; data: PageData } = $props();
+    // "expired" מגיע מהשרת בכשל של קישור לא תקין / שפג תוקפו (הטיפוס הנגזר מהפעולה לא כולל אותו)
+    const linkExpired = $derived((form as { expired?: boolean } | null)?.expired);
     let loading = $state(false);
     let showPassword = $state(false);
+    let formEl = $state<HTMLFormElement | null>(null);
+    let clientError = $state('');
+    let feedbackEl = $state<HTMLElement | null>(null);
 
     // חיבור אוטומטי אחרי איפוס מוצלח: עוגיית strapi_handoff כבר נשתלה בשרת -
     // signIn בלי פרטים מרים סשן ממנה (handoff). אין צורך בלוגין ידני נוסף.
@@ -65,15 +73,23 @@
                     <p class="text-red-400">{$_('account.invalid_link')} <a href="/forgot-password" class="underline">{$_('account.request_new_link')}</a>.</p>
                 </div>
             {:else}
-                <form method="POST" use:enhance={() => {
+                <!-- novalidate + בדיקה משלנו: בדפדפנים הפנימיים של וואטסאפ/טלגרם בועת ה-required לא מוצגת -->
+                <form method="POST" bind:this={formEl} novalidate use:enhance={forgiving(({ cancel }) => {
+                    clientError = '';
+                    const check = checkForm(formEl, { password: 'סיסמה חדשה', passwordConfirm: 'אימות סיסמה' });
+                    if (check.problems.length) {
+                        clientError = check.summary;
+                        cancel();
+                        void tick().then(() => revealFeedback(feedbackEl, check.first));
+                        return;
+                    }
                     loading = true;
-                    return async ({ update }) => { await update(); loading = false; };
-                }}>
+                    return async ({ update }) => {
+                        try { await update(); } finally { loading = false; }
+                        if (form?.error) { await tick(); revealFeedback(feedbackEl, null); }
+                    };
+                }, { onError: (m) => (clientError = m) })}>
                     <input type="hidden" name="code" value={data.code} />
-
-                    {#if form?.error}
-                        <p class="text-red-400 text-sm mb-4 text-center">{form.error}</p>
-                    {/if}
 
                     <div class="mb-4">
                         <label for="rp-password" class="block text-white/70 text-sm mb-1">{$_('account.new_password_label')}</label>
@@ -84,6 +100,7 @@
                                 name="password"
                                 required
                                 minlength="6"
+                                maxlength="72"
                                 placeholder={$_('password_min')}
                                 class="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 transition"
                             />
@@ -100,11 +117,22 @@
                             id="rp-password-confirm"
                             type={showPassword ? 'text' : 'password'}
                             name="passwordConfirm"
+                            maxlength="72"
                             required
                             placeholder={$_('account.repeat_password_placeholder')}
                             class="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 transition"
                         />
                     </div>
+
+                    <!-- ההודעה ליד הכפתור, בטווח הראייה של מי שלחץ עליו -->
+                    {#if clientError || form?.error}
+                        <div bind:this={feedbackEl} role="alert" class="mb-3 text-center">
+                            <p class="text-red-400 text-sm">{clientError || form?.error}</p>
+                            {#if !clientError && linkExpired}
+                                <a href="/forgot-password" class="mt-2 inline-block px-4 py-2 rounded-xl bg-white/10 border border-white/20 text-white text-sm font-semibold hover:bg-white/15 transition">{$_('account.request_new_link')}</a>
+                            {/if}
+                        </div>
+                    {/if}
 
                     <button
                         type="submit"

@@ -9,8 +9,28 @@
 	import InAppBrowserNotice from '$lib/components/InAppBrowserNotice.svelte';
 	import MatchmakerJoinBanner from '$lib/components/MatchmakerJoinBanner.svelte';
 	import { rememberReturn, peekReturn, safeReturnPath } from '$lib/postAuthReturn';
+	import { forgiving } from '$lib/forgivingEnhance';
+	import { checkForm, revealFeedback } from '$lib/formCheck';
 
 	let { form } = $props();
+	// השרת מוסיף ל-form גם "taken" (מה כבר תפוס) ו-"field" (איזה שדה לתקן); הטיפוס שנגזר מהפעולות לא כולל אותם
+	const takenKind = $derived((form as { taken?: string } | null)?.taken);
+
+	// שמות קצרים לשדות בהודעת "חסר למלא" (התוויות בטופס מוצגות בשפת הממשק)
+	const FIELD_LABELS: Record<string, string> = {
+		username: 'שם משתמש',
+		email: 'אימייל',
+		password: 'סיסמה',
+		confirmPassword: 'אימות סיסמה',
+	};
+	let formEl = $state<HTMLFormElement | null>(null);
+	/** מציע שם פנוי: ממלא את שדה שם המשתמש ומתמקד בו */
+	function suggestUsername(base: string) {
+		const el = document.getElementById('username') as HTMLInputElement | null;
+		if (!el) return;
+		el.value = `${base}2`;
+		el.focus();
+	}
 
 	// יעד חזרה (למשל "בקשה להיות שדכן"): נשמר בדפדפן כי טופס ההרשמה (?/register)
 	// מחליף את ה-URL, ושאר התחנות בדרך (אשף, אימות מייל) לא רואות אותו. ראו postAuthReturn.ts
@@ -122,6 +142,11 @@
 				{:else if form?.needsConfirm}
 					<div class="text-center py-4">
 						<div class="text-5xl mb-4">📧</div>
+						{#if form?.mailFailed}
+							<!-- החשבון נוצר אבל המייל לא יצא: לא כותבים "נשלח אימייל" ולא מציגים את שלבי "פתח את המייל" -->
+							<p class="text-purple-400 font-semibold mb-3">{form.email}</p>
+							<p role="alert" class="text-amber-300 text-sm font-medium mb-4">החשבון נוצר, אבל שליחת מייל האישור נכשלה. לחצו על הכפתור כדי לשלוח אותו שוב.</p>
+						{:else}
 						<h2 class="text-xl font-bold text-white mb-2">{tFn('account.email_sent_title')}</h2>
 						<p class="text-white/60 text-sm mb-1">{tFn('account.email_sent_to')}</p>
 						<p class="text-purple-400 font-semibold mb-5">{form.email}</p>
@@ -142,6 +167,7 @@
 							</li>
 						</ol>
 						<p class="text-white/50 text-xs mb-4">{tFn('account.confirm_spam_note')}</p>
+						{/if}
 
 						{#if form?.resent}
 							<p class="text-green-400 text-sm font-medium mb-4">{tFn('account.resend_sent')}</p>
@@ -149,7 +175,7 @@
 							{#if form?.resendFailed}
 								<p class="text-red-400 text-sm font-medium mb-2">{tFn('account.resend_failed')}</p>
 							{/if}
-							<form method="POST" action="?/resendConfirmation" use:enhance class="mb-2">
+							<form method="POST" action="?/resendConfirmation" use:enhance={forgiving()} class="mb-2">
 								<input type="hidden" name="email" value={form.email} />
 								<button type="submit" class="px-5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-white/80 text-sm font-semibold hover:bg-white/10 transition cursor-pointer">
 									{tFn('account.resend_confirmation_btn')}
@@ -232,29 +258,43 @@
 
 				<!-- טופס הרשמה -->
 				<form
-					method="POST"
-					action="?/register"
-					use:enhance={({ cancel }) => {
-						clientError = '';
-						// אימות התאמת סיסמאות בצד לקוח - בלי סיבוב שרת מיותר
-						if (password !== confirmPassword) {
-							clientError = tFn('passwords_no_match');
-							cancel();
-							return;
-						}
-						isLoading = true;
-						return async ({ update }) => {
-							isLoading = false;
-							await update();
-							// שגיאת שרת: לוודא שהשגיאה שליד הכפתור נראית
-							// (במקלדת פתוחה בנייד היא עלולה להיות מחוץ למסך)
-							if (form?.error) {
-								await tick();
-								nearBtnErrorEl?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+						method="POST"
+						action="?/register"
+						bind:this={formEl}
+						novalidate
+						use:enhance={forgiving(({ cancel }) => {
+							clientError = '';
+							// בדיקת שדות חובה/תקינות בצד לקוח - ההודעה ליד הכפתור, והפוקוס בשדה הראשון.
+							// novalidate + בדיקה משלנו: בדפדפנים הפנימיים של וואטסאפ/טלגרם בועת ה-required
+							// של הדפדפן לא מוצגת, והלחיצה נראתה כאילו "לא קרה כלום"
+							const check = checkForm(formEl, FIELD_LABELS);
+							if (check.problems.length) {
+								clientError = check.summary;
+								cancel();
+								void tick().then(() => revealFeedback(nearBtnErrorEl, check.first));
+								return;
 							}
-						};
-					}}
-				>
+							// אימות התאמת סיסמאות בצד לקוח - בלי סיבוב שרת מיותר
+							if (password !== confirmPassword) {
+								clientError = tFn('passwords_no_match');
+								cancel();
+								void tick().then(() => revealFeedback(nearBtnErrorEl, document.getElementById('confirmPassword')));
+								return;
+							}
+							isLoading = true;
+							return async ({ update }) => {
+								// הכפתור לא נתקע גם אם הרינדור נכשל
+								try { await update(); } finally { isLoading = false; }
+								// שגיאת שרת: לוודא שהשגיאה שליד הכפתור נראית (במקלדת פתוחה בנייד
+								// היא עלולה להיות מחוץ למסך), ולמקד את השדה שצריך תיקון
+								if (form?.error) {
+									await tick();
+									const badField = (form as { field?: string } | null)?.field;
+									revealFeedback(nearBtnErrorEl, badField ? document.getElementById(badField) : null);
+								}
+							};
+						}, { onError: (m) => (clientError = m) })}
+					>
 					<div class="mb-3 flex items-center gap-3">
 						<label for="username" class="w-28 shrink-0 text-base font-medium text-gray-400">{tFn("username_label")}</label>
 						<input
@@ -262,6 +302,7 @@
 							name="username"
 							type="text"
 							required
+							maxlength="255"
 							autocomplete="username"
 							value={form?.username ?? ''}
 							class="flex-1 min-w-0 bg-[#1e293b] border border-white/10 rounded-xl px-4 py-3
@@ -277,7 +318,11 @@
 							id="email"
 							name="email"
 							type="email"
+							inputmode="email"
+							autocapitalize="none"
+							spellcheck="false"
 							required
+							maxlength="255"
 							autocomplete="email"
 							value={form?.email ?? ''}
 							class="flex-1 min-w-0 bg-[#1e293b] border border-white/10 rounded-xl px-4 py-3
@@ -303,6 +348,7 @@
 								       focus:ring-1 focus:ring-purple-500 transition-colors"
 								placeholder={tFn("password_min")}
 								minlength="6"
+								maxlength="72"
 							/>
 							<button
 								type="button"
@@ -330,6 +376,7 @@
 							<input
 								id="confirmPassword"
 								name="confirmPassword"
+								maxlength="72"
 								type={showConfirm ? 'text' : 'password'}
 								required
 								autocomplete="new-password"
@@ -362,14 +409,29 @@
 
 					<!-- שגיאה צמודה לכפתור: נראית גם כשראש הטופס מחוץ למסך (נייד) -->
 					{#if clientError || form?.error}
-						<p
-							bind:this={nearBtnErrorEl}
-							role="alert"
-							class="mb-3 text-center text-red-400 text-sm font-bold"
-						>
-							{clientError || form?.error}
-						</p>
-					{/if}
+							<div bind:this={nearBtnErrorEl} role="alert" class="mb-3 text-center">
+								<p class="text-red-400 text-sm font-bold">{clientError || form?.error}</p>
+								<!-- כשל בשרת: ההודעה מלווה בפעולה, לא רק בהסבר -->
+								{#if !clientError && (takenKind === 'email' || takenKind === 'unknown')}
+									<div class="mt-2 flex flex-wrap justify-center gap-2">
+										<a href="/login?email={encodeURIComponent(form?.email ?? '')}"
+										   class="px-4 py-2 rounded-xl bg-white/10 border border-white/20 text-white text-sm font-semibold hover:bg-white/15 transition no-underline">
+											{tFn('login_here')}
+										</a>
+										<a href="/forgot-password"
+										   class="px-4 py-2 rounded-xl bg-white/5 border border-white/15 text-white/80 text-sm font-semibold hover:bg-white/10 transition no-underline">
+											{tFn('account.forgot_password_link')}
+										</a>
+									</div>
+								{:else if !clientError && takenKind === 'username'}
+									<button type="button"
+									        onclick={() => suggestUsername(form?.username ?? '')}
+									        class="mt-2 px-4 py-2 rounded-xl bg-white/10 border border-white/20 text-white text-sm font-semibold hover:bg-white/15 transition cursor-pointer">
+										{form?.username}2
+									</button>
+								{/if}
+							</div>
+						{/if}
 
 					<button
 						type="submit"

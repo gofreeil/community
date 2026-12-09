@@ -1,5 +1,6 @@
 <script lang="ts">
     import { enhance } from '$app/forms';
+    import { forgiving } from '$lib/forgivingEnhance';
     import CameraCapture from '$lib/components/CameraCapture.svelte';
     import { _ } from 'svelte-i18n';
     import type { PageData } from './$types';
@@ -451,7 +452,7 @@
         {#if showAddForm && (data.isCoordinator || data.isAdmin)}
             <div class="mt-6 rounded-2xl bg-[#0f172a] border border-green-500/40 p-5 md:p-8">
                 <h2 class="text-white font-black text-xl mb-5 flex items-center gap-2">{$_('community.ev_add_title')}</h2>
-                <form method="POST" action="?/addEvent" use:enhance={() => {
+                <form method="POST" action="?/addEvent" use:enhance={forgiving(() => {
                     submitting = true;
                     errorMsg = '';
                     return async ({ result, update }) => {
@@ -471,7 +472,7 @@
                             showToast('error', errorMsg);
                         }
                     };
-                }}>
+                }, { banner: false })}>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <!-- Title -->
                         <div class="md:col-span-2">
@@ -607,7 +608,7 @@
             <div class="mt-6 rounded-2xl bg-[#0f172a] border border-teal-500/40 p-5 md:p-8">
                 <h2 class="text-white font-black text-xl mb-2 flex items-center gap-2">{$_('community.ev_suggest_title')}</h2>
                 <p class="text-gray-400 text-sm mb-5">{$_('community.ev_suggest_sub')}</p>
-                <form method="POST" action="?/suggestEvent" use:enhance={() => {
+                <form method="POST" action="?/suggestEvent" use:enhance={forgiving(() => {
                     submitting = true;
                     errorMsg = '';
                     return async ({ result, update }) => {
@@ -627,7 +628,7 @@
                             showToast('error', errorMsg);
                         }
                     };
-                }}>
+                }, { banner: false })}>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div class="md:col-span-2">
                             <label for="ev-sg-title" class="block text-gray-300 text-sm font-semibold mb-1">{$_('community.ev_form_title_label')}</label>

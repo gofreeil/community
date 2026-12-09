@@ -13,7 +13,7 @@
 		deleteSubscription,
 	} from "$lib/push.js";
 	import { page } from "$app/state";
-	import { onMount, untrack } from "svelte";
+	import { onMount, tick, untrack } from "svelte";
 	import type { CityEntry } from "$lib/neighborhoodsData";
 	import { t, locale } from "svelte-i18n";
 	import { get } from "svelte/store";
@@ -30,6 +30,8 @@
 	import { SMS_GROUPS, normalizeSmsPrefs, type SmsGroup } from "$lib/smsPrefs";
 	import NeighborhoodPicker from "$lib/components/NeighborhoodPicker.svelte";
 	import { heRank, normalizeHe, loosenHe } from "$lib/search";
+	import { forgiving } from "$lib/forgivingEnhance";
+	import { checkForm, revealFeedback } from "$lib/formCheck";
 
 	let { data, form } = $props();
 
@@ -2131,6 +2133,28 @@
 					2100,
 				);
 			});
+		});
+	}
+
+	// ===== משוב שמירה ליד הכפתור =====
+	// במקום alert() (שבדפדפנים פנימיים של וואטסאפ/טלגרם לא תמיד מוצג) ובמקום בועת ה-required
+	// של הדפדפן (שם לא מוצגת בכלל): הודעה ליד כפתור השמירה, גלילה אליה והדגשת השדה לתיקון.
+	let profileFormEl = $state<HTMLFormElement | null>(null);
+	let profileSaving = $state(false);
+	let saveFeedback = $state("");
+	// form.error נשאר מהכשל האחרון גם אחרי שמירה מוצלחת (התוצאה המוצלחת לא עוברת update()),
+	// ובפתיחה הבאה של הטופס הוא היה מופיע שוב. אחרי שמירה מוצלחת מסתירים אותו, ובכל שליחה חדשה מחזירים.
+	let saveFormErrorHidden = $state(false);
+	let saveFeedbackEl = $state<HTMLElement | null>(null);
+	// טופס "משוב לצוות" בתחתית הפרופיל: אותו עיקרון (הודעה ליד הכפתור, הכפתור לא נתקע)
+	let feedbackSending = $state(false);
+	let feedbackLocalError = $state("");
+	let feedbackErrorEl = $state<HTMLElement | null>(null);
+	function showSaveHint(message: string, fieldId?: string | null, field?: HTMLElement | null) {
+		saveFeedback = message;
+		void tick().then(() => {
+			revealFeedback(saveFeedbackEl, field ?? (fieldId ? document.getElementById(fieldId) : null));
+			if (fieldId) flashField(fieldId);
 		});
 	}
 
@@ -5706,9 +5730,17 @@
 				method="POST"
 				action="?/updateProfile"
 				enctype="multipart/form-data"
-				use:enhance={() => {
+				bind:this={profileFormEl}
+				novalidate
+				use:enhance={forgiving(() => {
+					profileSaving = true;
+					saveFeedback = "";
+					saveFormErrorHidden = false;
 					return async ({ result, update }) => {
+						// הכפתור לעולם לא נתקע: מתאפס לפני כל טיפול בתוצאה
+						profileSaving = false;
 						if (result.type === "success") {
+							saveFormErrorHidden = true;
 							isEditing = false;
 							saveSuccess = true;
 							const sent     = (result.data as any)?.locationRequestSent;
@@ -5778,9 +5810,16 @@
 							setTimeout(() => slowScrollTo(0, 1400), 150);
 						} else {
 							await update();
+							if (form?.error) {
+								await tick();
+								// השרת מצביע על השדה הבעייתי (שם / אימייל) - מתמקדים בו
+								const badField = (form as { field?: string } | null)?.field;
+								const badId = badField === "email" ? "email" : badField === "name" ? "p-name" : null;
+								revealFeedback(saveFeedbackEl, badId ? document.getElementById(badId) : null);
+							}
 						}
 					};
-				}}
+				}, { onError: (msg) => showSaveHint(msg) })}
 			>
 				<!-- שדה נסתר לתמונה -->
 				<input
@@ -5811,6 +5850,8 @@
 								bind:value={name}
 								placeholder={tFn("full_name_placeholder")}
 								required
+								minlength="2"
+								maxlength="255"
 								class="w-full bg-white/5 border border-white/10 focus:border-purple-500/50 rounded-xl
 							       px-4 py-3 text-white text-sm transition-colors outline-none"
 							/>
@@ -5835,6 +5876,9 @@
 								type="email"
 								bind:value={email}
 								autocomplete="email"
+								maxlength="254"
+								inputmode="email"
+								autocapitalize="none"
 								class="w-full bg-white/5 border border-white/10 focus:border-purple-500/50 rounded-xl
 							       px-4 py-3 text-white text-sm transition-colors outline-none"
 							/>
@@ -5957,6 +6001,7 @@
 								id="p-nickname"
 								name="nickname"
 								type="text"
+								maxlength="255"
 								bind:value={nickname}
 								placeholder={tFn("nickname_placeholder")}
 								class="w-full bg-white/5 border border-white/10 focus:border-purple-500/50 rounded-xl
@@ -6343,6 +6388,7 @@
 										id="p-custom-location"
 										name="custom_location"
 										type="text"
+										maxlength="255"
 										bind:value={customLocation}
 										placeholder={nbNotFound ? tFn('profile.nb_custom_placeholder') : tFn('profile.custom_loc_placeholder')}
 										class="w-full bg-[#070b14] border rounded-xl px-4 py-3 text-white text-sm
@@ -6461,6 +6507,7 @@
 										id="p-business"
 										name="business"
 										type="text"
+										maxlength="255"
 										bind:value={business}
 										placeholder={businessType === 'service_provider' ? tFn('profile.biz_service_placeholder') : tFn("business_placeholder")}
 										class="w-full bg-white/5 border border-white/10 focus:border-purple-500/50 rounded-xl px-4 py-3 text-white text-sm transition-colors outline-none placeholder:text-white/15 hover:placeholder:text-transparent focus:placeholder:text-transparent placeholder:transition-colors placeholder:duration-200"
@@ -6681,6 +6728,7 @@
 										<input
 											type="text"
 											name="security_answer"
+											maxlength="255"
 											bind:value={security_answer}
 											oninput={() => (securityAnswerConfirmed = false)}
 											onkeydown={(e) => {
@@ -6747,6 +6795,7 @@
 													<input
 														type="text"
 														name="security_answer_2"
+														maxlength="255"
 														bind:value={security_answer_2}
 														oninput={() => (securityAnswer2Confirmed = false)}
 														onkeydown={(e) => {
@@ -6900,13 +6949,14 @@
 								{tFn("profile.terms_error")}
 							</p>
 						{/if}
-						{#if form?.error}
-							<p class="text-red-400 text-sm font-bold">
-								{form.error}
+						{#if saveFeedback || (form?.error && !saveFormErrorHidden)}
+							<p bind:this={saveFeedbackEl} role="alert" class="text-red-400 text-sm font-bold">
+								{saveFeedback || form?.error}
 							</p>
 						{/if}
 						<button
 							type="submit"
+							disabled={profileSaving}
 							onclick={(e) => {
 								if (!termsAccepted) {
 									e.preventDefault();
@@ -6914,16 +6964,23 @@
 									flashTermsAttention();
 									return;
 								}
+								// בדיקת שדות משלנו (הטופס novalidate): שם חסר, אימייל לא תקין וכו'
+								const fieldCheck = checkForm(profileFormEl);
+								if (fieldCheck.problems.length) {
+									e.preventDefault();
+									showSaveHint(fieldCheck.summary, null, fieldCheck.first);
+									return;
+								}
 								if (!city) {
 									e.preventDefault();
-									alert(tFn("profile.alert_city"));
+									showSaveHint(tFn("profile.alert_city"), "p-city");
 									return;
 								}
 								// שכונה נדרשת רק אם קיימות שכונות ברשימה לעיר זו -
 								// אלא אם המשתמש דיווח על מיקום שאינו ברשימה (אז מותר לשמור והבקשה תישלח למנהל)
 								if (!cityWithoutNeighborhoods && !neighborhood && !customLocation.trim()) {
 									e.preventDefault();
-									alert(tFn("profile.alert_neighborhood"));
+									showSaveHint(tFn("profile.alert_neighborhood"), "p-neighborhood");
 									return;
 								}
 							}}
@@ -7098,7 +7155,25 @@
 				<form
 					method="POST"
 					action="?/sendFeedback"
-					use:enhance
+					novalidate
+					use:enhance={forgiving(({ formData, cancel }) => {
+						feedbackLocalError = "";
+						if (String(formData.get("feedback_text") ?? "").trim().length < 5) {
+							feedbackLocalError = "אנא כתוב הודעה של לפחות 5 תווים";
+							cancel();
+							void tick().then(() => revealFeedback(feedbackErrorEl, document.querySelector<HTMLElement>('textarea[name="feedback_text"]')));
+							return;
+						}
+						feedbackSending = true;
+						return async ({ update }) => {
+							feedbackSending = false;
+							await update();
+							if (form?.feedbackError) {
+								await tick();
+								revealFeedback(feedbackErrorEl, null);
+							}
+						};
+					}, { onError: (msg) => { feedbackLocalError = msg; feedbackSending = false; void tick().then(() => revealFeedback(feedbackErrorEl, null)); } })}
 					class="relative flex flex-col gap-4"
 				>
 					<textarea
@@ -7111,11 +7186,12 @@
 						required
 						minlength="5"
 					></textarea>
-					{#if form?.feedbackError}
-						<p class="text-red-400 text-xs">{form.feedbackError}</p>
+					{#if feedbackLocalError || form?.feedbackError}
+						<p bind:this={feedbackErrorEl} role="alert" class="text-red-400 text-xs">{feedbackLocalError || form?.feedbackError}</p>
 					{/if}
 					<button
 						type="submit"
+						disabled={feedbackSending}
 						class="self-end bg-gradient-to-l from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500
 					       text-white font-bold text-sm px-6 py-2.5 rounded-full transition-all shadow-lg"
 					>

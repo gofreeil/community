@@ -3,6 +3,8 @@
     import { tick } from 'svelte';
     import { _ } from 'svelte-i18n';
     import { formMemory } from '$lib/formMemory';
+    import { forgiving } from '$lib/forgivingEnhance';
+    import { revealFieldError } from '$lib/formGuard';
     import StreetPicker from '$lib/components/StreetPicker.svelte';
     import NeighborhoodPicker from '$lib/components/NeighborhoodPicker.svelte';
     import GpsLocateButton from '$lib/components/GpsLocateButton.svelte';
@@ -148,25 +150,26 @@
             {/if}
 
             <form method="POST"
-                use:enhance={({ cancel }) => {
+                use:enhance={forgiving(({ cancel }) => {
                     // ביישוב בלי רחובות - חובה פין, אחרת הקריאה תיערם על מרכז היישוב
                     if (forceMapPin && !(pinLat != null && pinLng != null)) {
                         showMap = true;
-                        alert($_('listings.pin_required_alert'));
+                        // הודעה צפה בתחתית המסך - alert נחסם בחלק מהדפדפנים הפנימיים (וואטסאפ/טלגרם)
+                        revealFieldError(null, $_('listings.pin_required_alert'));
                         cancel();
                         return;
                     }
                     submitting = true;
                     return async ({ update }) => {
-                        await update();
-                        submitting = false;
+                        // הכפתור לעולם לא נתקע, גם אם הטיפול בתוצאה נכשל
+                        try { await update(); } finally { submitting = false; }
                         // שגיאת שרת: לגלול אל תיבת השגיאה שליד הכפתור כדי שתהיה גלויה
                         if (form?.error) {
                             await tick();
                             bottomErrorEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                         }
                     };
-                }}
+                })}
                 use:formMemory
                 class="space-y-5">
 

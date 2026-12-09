@@ -1,5 +1,6 @@
 <script lang="ts">
     import { enhance } from '$app/forms';
+    import { forgiving } from '$lib/forgivingEnhance';
     import CameraCapture from '$lib/components/CameraCapture.svelte';
     import { _ } from 'svelte-i18n';
     import type { PageData } from './$types';
@@ -149,16 +150,16 @@
                 <form
                     method="POST"
                     action="?/create"
-                    use:enhance={() => {
+                    use:enhance={forgiving(() => {
                         submitting = true;
                         return async ({ result, update }) => {
                             // fail() מהשרת מוצג בטוסט — במקום כפתור ש"לא עושה כלום"
                             if (result.type === 'failure') showError(String((result.data as any)?.error ?? $_('community.ga_action_failed')));
                             else if (result.type === 'error') showError($_('community.ga_action_error'));
-                            await update();
-                            submitting = false;
+                            // הכפתור לעולם לא נתקע; ב-error (רשת/שרת) הטופס נשאר עם מה שמולא
+                            try { await update(); } finally { submitting = false; }
                         };
-                    }}
+                    }, { banner: false })}
                     class="bg-[#0f172a] border border-amber-500/20 rounded-2xl p-6 mb-10 space-y-4"
                 >
                     <h2 class="text-lg font-bold text-amber-300 mb-2">{$_('community.ga_details_title')}</h2>

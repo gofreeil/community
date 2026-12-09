@@ -2,6 +2,7 @@
 // Strapi 5 HTTP Client
 // כל הבקשות לבאקאנד עוברות דרך כאן
 // ============================================================
+import { fitForStrapi, summarizeBody } from './strapiLimits';
 
 const STRAPI_URL   = process.env.STRAPI_URL   ?? 'http://localhost:1337';
 // STRAPI_TOKEN - Strapi API Token עם הרשאות Full Access.
@@ -157,13 +158,70 @@ export async function strapiGetAll<T = unknown>(
     return out;
 }
 
-export async function strapiPost<T = unknown>(path: string, body: unknown, jwt?: string): Promise<T> {
-    const res = await fetch(STRAPI_URL + path, {
-        method:  'POST',
+// ---- כתיבות (POST/PUT) ----
+// נקודת המעבר היחידה של כל כתיבת JSON לבאקאנד, ולכן כאן יושבות שלוש ההגנות
+// ש"טפסים סלחניים" דורשים (ראו strapiLimits.ts):
+//  1. ערך string ארוך מ-255 מותאם לעמודה לפני השליחה (במקום 500 גנרי של Strapi
+//     שמפיל את כל הרשומה בגלל שדה אחד), וההתאמה נרשמת ביומן;
+//  2. כשכתיבה נכשלת - ביומן נרשם סיכום מה נשלח (אורכי שדות, בלי תוכן אישי);
+//  3. retry: true - ניסיון חוזר אחד אחרי 1.5 שניות על 5xx. רק קוראים של טפסים
+//     פונים לזה: כתיבות רקע (סטטיסטיקה, סנכרון) לא יתעכבו בזמן תקלה.
+export interface StrapiWriteOpts {
+    /** ניסיון חוזר אחד על 5xx (POST: לא על 504, שייתכן שכבר נשמר) */
+    retry?: boolean;
+}
+
+const WRITE_RETRY_DELAY_MS = 1500;
+
+function isRetryableWrite(method: string, status: number): boolean {
+    if (method === 'PUT') return status >= 500 && status <= 599;
+    // POST: 504 = הבקשה אולי כבר נשמרה - לא מנסים שוב כדי לא ליצור כפילות
+    return status === 500 || status === 502 || status === 503;
+}
+
+async function writeJson(
+    method: 'POST' | 'PUT',
+    path: string,
+    body: unknown,
+    jwt: string | undefined,
+    opts: StrapiWriteOpts | undefined,
+): Promise<Response> {
+    const { body: fitted, changed } = fitForStrapi(path, body);
+    if (changed.length) {
+        console.warn(`[Strapi] ${method} ${path} - ערכים ארוכים הותאמו לעמודה: ${changed.join(', ')}`);
+    }
+    const payload = JSON.stringify(fitted);
+    const send = () => fetch(STRAPI_URL + path, {
+        method,
         headers: getHeaders(jwt),
-        body:    JSON.stringify(body),
+        body:    payload,
         signal:  AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
+    const sent = () => `${summarizeBody(fitted)} bytes=${payload.length}`;
+
+    let res: Response;
+    try {
+        res = await send();
+        if (!res.ok && opts?.retry && isRetryableWrite(method, res.status)) {
+            console.warn(`[Strapi] ${method} ${path} → ${res.status}, ניסיון חוזר אחד בעוד ${WRITE_RETRY_DELAY_MS}ms`);
+            await res.body?.cancel().catch(() => {});
+            await delay(WRITE_RETRY_DELAY_MS);
+            res = await send();
+        }
+    } catch (e) {
+        // רשת/timeout: בלי הסיכום אי אפשר לדעת מה נשלח ולמה נכשל
+        console.error(`[Strapi] ${method} ${path} - הבקשה לא הושלמה (${e instanceof Error ? e.message : e}) | נשלח: ${sent()}`);
+        throw e;
+    }
+    // 404 = אוסף/רשומה שלא קיימים, לא תוכן הבקשה - לא מרעישים את היומן
+    if (!res.ok && res.status !== 404) {
+        console.error(`[Strapi] ${method} ${path} → ${res.status} | נשלח (אורכי שדות): ${sent()}`);
+    }
+    return res;
+}
+
+export async function strapiPost<T = unknown>(path: string, body: unknown, jwt?: string, opts?: StrapiWriteOpts): Promise<T> {
+    const res = await writeJson('POST', path, body, jwt, opts);
     if (!res.ok) {
         const text = await res.text();
         if (isContentTypeError(res.status, text)) throw new StrapiContentTypeError(path, res.status);
@@ -184,13 +242,8 @@ export async function strapiDelete(path: string, jwt?: string): Promise<void> {
     }
 }
 
-export async function strapiPut<T = unknown>(path: string, body: unknown, jwt?: string): Promise<T> {
-    const res = await fetch(STRAPI_URL + path, {
-        method:  'PUT',
-        headers: getHeaders(jwt),
-        body:    JSON.stringify(body),
-        signal:  AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
+export async function strapiPut<T = unknown>(path: string, body: unknown, jwt?: string, opts?: StrapiWriteOpts): Promise<T> {
+    const res = await writeJson('PUT', path, body, jwt, opts);
     if (!res.ok) {
         const text = await res.text();
         if (isContentTypeError(res.status, text)) throw new StrapiContentTypeError(path, res.status);
@@ -529,13 +582,8 @@ export async function findStrapiUpUsers(params: Record<string, string>, jwt?: st
  * PUT /api/users/:id (users-permissions)
  * Uses STRAPI_TOKEN by default; pass user jwt to use user's own permissions
  */
-export async function updateStrapiUpUser(id: number, data: Record<string, unknown>, jwt?: string): Promise<unknown> {
-    const res = await fetch(STRAPI_URL + `/api/users/${id}`, {
-        method:  'PUT',
-        headers: getHeaders(jwt),
-        body:    JSON.stringify(data),
-        signal:  AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
+export async function updateStrapiUpUser(id: number, data: Record<string, unknown>, jwt?: string, opts?: StrapiWriteOpts): Promise<unknown> {
+    const res = await writeJson('PUT', `/api/users/${id}`, data, jwt, opts);
     if (!res.ok) {
         const text = await res.text();
         throw new Error(`[Strapi] PUT /api/users/${id} → ${res.status}: ${text}`);

@@ -339,7 +339,7 @@ export async function createItem(data: CreateItemData): Promise<DbItem> {
             user_id:      data.user_id ?? null,
             publishedAt:  new Date().toISOString(),
         },
-    });
+    }, undefined, { retry: true });
     invalidate('items:');
     return mapStrapiItem(res.data);
 }
@@ -563,7 +563,7 @@ export async function updateItem(documentId: string, data: UpdateItemData): Prom
     if (data.color        !== undefined) payload.color        = data.color;
     if (data.category     !== undefined) payload.category     = data.category;
     if (data.user_id      !== undefined) payload.user_id      = data.user_id;
-    await strapiPut(`/api/items/${documentId}`, { data: payload });
+    await strapiPut(`/api/items/${documentId}`, { data: payload }, undefined, { retry: true });
     invalidate('items:');
 }
 
@@ -735,7 +735,7 @@ export async function createEvent(data: CreateEventData): Promise<DbEvent> {
     // נשלח את התמונה רק כשקיימת - כך אירוע ללא תמונה לא נשבר גם אם שדה
     // ה-image עדיין לא נפרס בסכמת ה-Strapi.
     if (data.image) payload.image = data.image;
-    const res = await strapiPost<{ data: StrapiEvent }>('/api/events', { data: payload });
+    const res = await strapiPost<{ data: StrapiEvent }>('/api/events', { data: payload }, undefined, { retry: true });
     invalidate('events:');
     return mapStrapiEvent(res.data);
 }
@@ -754,7 +754,7 @@ export async function updateEvent(
     const data: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(fields)) if (v !== undefined) data[k] = v;
     if (Object.keys(data).length === 0) return;
-    await strapiPut(`/api/events/${documentId}`, { data });
+    await strapiPut(`/api/events/${documentId}`, { data }, undefined, { retry: true });
     invalidate('events:');
 }
 
@@ -926,7 +926,7 @@ export async function createGathering(data: CreateGatheringData): Promise<DbGath
             attendees:    data.attendees    ?? [],
             status:       data.status       ?? 'approved',
         },
-    });
+    }, undefined, { retry: true });
     invalidate('gatherings:');
     return mapStrapiGathering(res.data);
 }
@@ -936,7 +936,7 @@ export async function updateGathering(
     documentId: string,
     data: Partial<Omit<CreateGatheringData, 'creator_id'>>,
 ): Promise<void> {
-    await strapiPut(`/api/gatherings/${documentId}`, { data });
+    await strapiPut(`/api/gatherings/${documentId}`, { data }, undefined, { retry: true });
     invalidate('gatherings:');
 }
 
@@ -2140,7 +2140,7 @@ export async function updateUserProfile(id: string, data: UpdateProfileData, _jw
 
     if (Object.keys(updates).length === 0) return mapUpUser(user);
 
-    const updated = await updateStrapiUpUser(user.id, updates);
+    const updated = await updateStrapiUpUser(user.id, updates, undefined, { retry: true });
     invalidate('user:');
     return mapUpUser(updated as StrapiUpUser);
 }

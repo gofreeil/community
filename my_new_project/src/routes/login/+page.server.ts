@@ -46,8 +46,16 @@ export const load: PageServerLoad = async (event) => {
         phoneLogin,
         error:       event.url.searchParams.get('error') ?? null,
         registered:  event.url.searchParams.get('registered') === '1',
+        // אימייל מוכן מראש - מגיע מהרשמה שנכשלה על "האימייל כבר רשום" (לא מכניסים ערך שאינו אימייל)
+        email:       prefillEmail(event.url.searchParams.get('email')),
     };
 };
+
+/** אימייל מה-URL למילוי מראש בטופס: רק ערך שנראה כמו אימייל, באורך עמודת המאגר */
+function prefillEmail(raw: string | null): string {
+    const v = (raw ?? '').trim().slice(0, 255);
+    return /^[^\s@]+@[^\s@]+$/.test(v) ? v : '';
+}
 
 /** מיפוי קוד שגיאה של כניסה ב-SMS (מהבאקאנד) → מפתח תרגום + סטטוס HTTP */
 const PHONE_ERR_STATUS: Record<string, number> = {
@@ -80,7 +88,8 @@ export const actions: Actions = {
     phoneVerify: async ({ request, cookies }) => {
         const formData = await request.formData();
         const phone = String(formData.get('phone') ?? '').trim();
-        const code  = String(formData.get('code')  ?? '').trim();
+        // קוד שהודבק עם רווח/מקף ("123 456") נקלט: משאירים ספרות בלבד
+        const code  = String(formData.get('code')  ?? '').replace(/\D/g, '');
         const r = await verifyPhoneOtp(phone, code);
         if (!r.ok) {
             // קוד שפג/נצרך/יותר מדי ניסיונות → חוזרים לשלב הנייד לשליחה חדשה
@@ -112,17 +121,23 @@ export const actions: Actions = {
             const { jwt } = await strapiLogin(email, password);
             setHandoffCookies(cookies, jwt);
         } catch (e) {
+            // כניסה שנכשלה נרשמת עם הסיבה בלבד (בלי אימייל/סיסמה) - כדי לבדוק "לא מצליח להיכנס" בלי לנחש
             if (e instanceof StrapiAuthError) {
                 if (e.isUnconfirmed) {
+                    console.warn('[login] failed: email not confirmed');
                     return fail(403, { unconfirmed: true, email });
                 }
                 if (e.isRateLimited) {
+                    console.warn('[login] failed: rate limited');
                     return fail(429, { errorKey: 'account.err_too_many' });
                 }
                 if (e.isServerIssue) {
                     console.error('[login] strapi unavailable:', e.message);
                     return fail(503, { errorKey: 'account.err_server_temp' });
                 }
+                console.warn(`[login] failed: strapi ${e.status} ${e.isBadCredentials ? '(bad credentials)' : e.strapiMessage.slice(0, 60)}`);
+            } else {
+                console.error('[login] unexpected error:', e);
             }
             return fail(401, { errorKey: 'account.err_credentials' });
         }

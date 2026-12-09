@@ -1,5 +1,8 @@
 <script lang="ts">
     import type { ActionData, PageData } from './$types';
+    import { enhance } from '$app/forms';
+    import { tick } from 'svelte';
+    import { forgiving } from '$lib/forgivingEnhance';
     import { imageDrop } from '$lib/imageDrop';
     import CameraCapture from '$lib/components/CameraCapture.svelte';
     import { openCropper } from '$lib/imageCropper.svelte';
@@ -8,6 +11,10 @@
 
     let images = $state<string[]>([]);
     const MAX_IMAGES = 5;
+    // שליחה דרך use:enhance: טופס POST רגיל טוען את הדף מחדש בכל שגיאת שרת, והתמונות
+    // שהועלו (state בדפדפן בלבד) נעלמו. כאן הן נשארות, והשגיאה נגללת מול העיניים.
+    let submitting = $state(false);
+    let errorEl = $state<HTMLElement | null>(null);
 
     function compressImage(file: File): Promise<string> {
         return new Promise((resolve, reject) => {
@@ -102,7 +109,20 @@
             </div>
         </div>
 
-        <form method="POST" class="rounded-2xl bg-[#0f172a] border border-white/10 p-6 space-y-5">
+        <form
+            method="POST"
+            use:enhance={forgiving(() => {
+                submitting = true;
+                return async ({ update }) => {
+                    try { await update({ reset: false }); } finally { submitting = false; }
+                    if (form?.error) {
+                        await tick();
+                        errorEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }
+                };
+            })}
+            class="rounded-2xl bg-[#0f172a] border border-white/10 p-6 space-y-5"
+        >
             <div>
                 <div class="flex items-center justify-between mb-2">
                     <span class="text-white text-sm font-bold">תמונות (עד {MAX_IMAGES}) *</span>
@@ -155,12 +175,12 @@
             </div>
 
             {#if form?.error}
-                <p class="text-red-400 text-sm text-center bg-red-900/20 border border-red-500/30 rounded-lg py-2">{form.error}</p>
+                <p bind:this={errorEl} role="alert" class="text-red-400 text-sm text-center bg-red-900/20 border border-red-500/30 rounded-lg py-2">{form.error}</p>
             {/if}
 
             <button
                 type="submit"
-                disabled={images.length === 0}
+                disabled={images.length === 0 || submitting}
                 class="w-full bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white font-black py-3.5 rounded-xl shadow-lg shadow-orange-500/20 transition-all hover:scale-[1.01] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
             >
                 🚀 פרסם עכשיו

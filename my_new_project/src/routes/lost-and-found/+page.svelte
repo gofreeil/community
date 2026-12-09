@@ -1,5 +1,6 @@
 <script lang="ts">
     import { enhance } from '$app/forms';
+    import { forgiving } from '$lib/forgivingEnhance';
     import { _ } from 'svelte-i18n';
     import type { PageData, ActionData } from './$types';
     import JsonLd from "$lib/components/JsonLd.svelte";
@@ -159,10 +160,13 @@
                 {/if}
 
                 <form method="POST" action="?/sendMessage"
-                    use:enhance={() => {
+                    use:enhance={forgiving(() => {
                         msgSending = true;
-                        return async ({ update }) => { await update(); msgSending = false; };
-                    }}
+                        return async ({ update }) => {
+                            // הכפתור לעולם לא נתקע; בכשל רשת ההודעה שהוקלדה נשארת בטופס
+                            try { await update(); } finally { msgSending = false; }
+                        };
+                    })}
                     class="space-y-4">
                     <input type="hidden" name="recipient_id" value={msgModal.user_id} />
                     <input type="hidden" name="item_label" value={msgModal.label} />

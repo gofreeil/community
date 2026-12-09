@@ -12,6 +12,8 @@
     import NeighborhoodSelect from '$lib/components/NeighborhoodSelect.svelte';
     import { giveawayCategories } from '$lib/giveawayCategories';
     import { formMemory } from '$lib/formMemory';
+    import { forgiving } from '$lib/forgivingEnhance';
+    import { revealFieldError } from '$lib/formGuard';
     import { imageDrop } from '$lib/imageDrop';
     import { openCropper } from '$lib/imageCropper.svelte';
     import StreetPicker from '$lib/components/StreetPicker.svelte';
@@ -311,30 +313,31 @@
         {:else}
             <form
                 method="POST"
-                use:enhance={({ cancel }) => {
+                use:enhance={forgiving(({ cancel }) => {
+                    // הודעות צפות בתחתית המסך במקום alert (נחסם בחלק מהדפדפנים הפנימיים), עם גלילה לשדה
                     // שכונה חובה - הבורר המותאם (חיפוש בהקלדה) אינו select נטיבי,
                     // ולכן required של הדפדפן לא חל עליו; בודקים כאן במקומו
                     if (city && !neighborhood) {
-                        alert($_('listings.gvadd_choose_neighborhood'));
+                        revealFieldError('neighborhood', $_('listings.gvadd_choose_neighborhood'));
                         cancel();
                         return;
                     }
                     // מוצא "השכונה שלי לא ברשימה" פתוח אך לא מולא - בלי שם ובלי
                     // פין הפריט היה נשמר בשקט עם השכונה הקודמת
                     if (nbNotFound && !customNb.trim()) {
-                        alert($_('components.nf_need_name'));
+                        revealFieldError(null, $_('components.nf_need_name'));
                         cancel();
                         return;
                     }
                     if (nbNotFound && (customLat == null || customLng == null)) {
-                        alert($_('components.nf_need_pin'));
+                        revealFieldError(null, $_('components.nf_need_pin'));
                         cancel();
                         return;
                     }
                     // ביישוב בלי רחובות/שכונות - חובה פין, אחרת הפריט ייעֶרם על מרכז היישוב
                     if (forceMapPin && !(pinLat != null && pinLng != null)) {
                         showMap = true;
-                        alert($_('listings.gvadd_pin_required_alert'));
+                        revealFieldError(null, $_('listings.gvadd_pin_required_alert'));
                         cancel();
                         return;
                     }
@@ -354,10 +357,10 @@
                             try { localStorage.removeItem(DRAFT_KEY); } catch {}
                             clearDraftBackup(DRAFT_KEY);
                         }
-                        await update({ reset: false });
-                        submitting = false;
+                        // הכפתור לעולם לא נתקע, גם אם הטיפול בתוצאה נכשל
+                        try { await update({ reset: false }); } finally { submitting = false; }
                     };
-                }}
+                })}
                 use:formMemory={{ fillName: true }}
                 class="rounded-2xl bg-[#0f172a] border border-white/10 p-6 space-y-5">
 

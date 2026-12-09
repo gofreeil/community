@@ -1,6 +1,9 @@
 <script lang="ts">
     import type { ActionData, PageData } from './$types';
+    import { enhance } from '$app/forms';
+    import { tick } from 'svelte';
     import { _ } from 'svelte-i18n';
+    import { forgiving } from '$lib/forgivingEnhance';
     import { invalidateAll } from '$app/navigation';
     import LevelUpCard from '$lib/components/LevelUpCard.svelte';
     import { formMemory } from '$lib/formMemory';
@@ -9,6 +12,8 @@
     let { data, form }: { data: PageData; form: ActionData } = $props();
     let direction = $state<'driver' | 'passenger'>('driver');
     let submitting = $state(false);
+    // תיבת השגיאה שליד הכפתור: אחרי כישלון גוללים אליה, כדי שלא יישאר "לחצתי ולא קרה כלום"
+    let errorEl = $state<HTMLElement | null>(null);
 </script>
 
 <svelte:head>
@@ -36,7 +41,17 @@
                 <a href="/login?redirect=/rides/add" class="inline-block bg-red-600 hover:bg-red-500 text-white px-4 py-2 rounded-lg text-sm font-bold">{$_('listings.login')}</a>
             </div>
         {:else}
-            <form method="POST" use:formMemory={{ fillName: true }} onsubmit={() => (submitting = true)} class="rounded-2xl bg-[#0f172a] border border-white/10 p-6 space-y-4">
+            <form method="POST" use:enhance={forgiving(() => {
+                submitting = true;
+                return async ({ update }) => {
+                    // הכפתור לעולם לא נתקע; ההודעה (אם יש) נגללת מול העיניים, ליד הכפתור
+                    try { await update({ reset: false }); } finally { submitting = false; }
+                    if (form?.error) {
+                        await tick();
+                        errorEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }
+                };
+            })} use:formMemory={{ fillName: true }} class="rounded-2xl bg-[#0f172a] border border-white/10 p-6 space-y-4">
                 <!-- Direction -->
                 <div class="grid grid-cols-2 gap-2">
                     <button
@@ -104,7 +119,7 @@
                 </div>
 
                 {#if form?.error}
-                    <p class="text-red-400 text-sm text-center">{form.error}</p>
+                    <p bind:this={errorEl} role="alert" class="text-red-400 text-sm text-center">{form.error}</p>
                 {/if}
 
                 <button type="submit" disabled={submitting} class="w-full bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 text-white font-bold py-3 rounded-xl shadow-lg transition-all disabled:opacity-60 disabled:cursor-not-allowed">

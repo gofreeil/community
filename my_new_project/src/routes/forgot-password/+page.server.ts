@@ -1,5 +1,5 @@
 import { fail } from '@sveltejs/kit';
-import { forgotPassword } from '$lib/server/strapiClient';
+import { forgotPassword, StrapiAuthError } from '$lib/server/strapiClient';
 import { getUserByEmail, createItem, findAdminForNeighborhood } from '$lib/server/db';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -35,6 +35,11 @@ function saveAttempts(cookies: import('@sveltejs/kit').Cookies, data: AttemptDat
 
 function clearAttempts(cookies: import('@sveltejs/kit').Cookies) {
     cookies.delete(COOKIE_NAME, { path: '/' });
+}
+
+// השוואת תשובה סלחנית: רווח כפול או מיותר לא נחשב טעות (ולא שורף אחד משלושת הניסיונות)
+function normalizeAnswer(s: string | null | undefined): string {
+    return (s ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
 export const load: PageServerLoad = async ({ cookies }) => {
@@ -76,6 +81,13 @@ export const actions: Actions = {
         } catch (e) {
             // תקלה תשתיתית - לא משקרים "נשלח" על מייל שלא נשלח
             console.warn('[forgot-password] checkEmail error:', e);
+            // 400 מ-Strapi = הכתובת עצמה לא תקינה (לא תקלת שרת): אומרים מה לתקן
+            if (e instanceof StrapiAuthError && e.status === 400) {
+                return fail(400, { error: 'כתובת האימייל לא נראית תקינה - בדקו שאין טעות הקלדה.' });
+            }
+            if (e instanceof StrapiAuthError && e.isRateLimited) {
+                return fail(429, { error: 'נשלחו כבר כמה בקשות. המתינו כמה דקות ונסו שוב.' });
+            }
             return fail(503, { error: 'תקלה זמנית - נסה שוב בעוד רגע.' });
         }
     },
@@ -84,10 +96,12 @@ export const actions: Actions = {
     verifyAnswer: async ({ request, cookies, url }) => {
         const formData = await request.formData();
         const email  = (formData.get('email')  as string)?.trim().toLowerCase();
-        const answer = (formData.get('answer') as string)?.trim().toLowerCase();
+        const answer = normalizeAnswer(formData.get('answer') as string);
 
         if (!email || !answer) {
-            return fail(400, { error: 'יש למלא את כל השדות', hasQuestion: true, email });
+            // בלי השאלה הטופס היה חוזר עם תיבת שאלה ריקה
+            const asker = email ? await getUserByEmail(email).catch(() => null) : null;
+            return fail(400, { error: 'יש למלא את כל השדות', hasQuestion: true, email, question: asker?.security_question });
         }
 
         const attempts = getAttempts(cookies, email);
@@ -105,7 +119,7 @@ export const actions: Actions = {
                 return { success: true };
             }
 
-            const correct = user.security_answer?.trim().toLowerCase() === answer;
+            const correct = normalizeAnswer(user.security_answer) === answer;
 
             if (!correct) {
                 const newCount = attempts.count + 1;

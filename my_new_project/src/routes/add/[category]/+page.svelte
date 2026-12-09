@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onMount, untrack } from 'svelte';
+    import { onMount, tick, untrack } from 'svelte';
     import CameraCapture from '$lib/components/CameraCapture.svelte';
     import { browser } from '$app/environment';
     import { goto, invalidateAll } from '$app/navigation';
@@ -827,8 +827,23 @@
         return formValues[field.showIf.field] === field.showIf.equals;
     }
 
+    // ---- הודעת שגיאה ליד כפתור השליחה ----
+    // גוללים אליה (ולשדה שחסר) כדי שתהיה בטווח הראייה גם כשהטופס ארוך והלחיצה הייתה למטה
+    let errorEl = $state<HTMLElement | null>(null);
+    let invalidKey = ''; // השדה החובה הראשון שחסר (נקבע ב-validate)
+    async function failWith(message: string, server = false, fieldKey = '') {
+        errorMsg = message;
+        serverFailed = server;
+        await tick();
+        try { errorEl?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch {}
+        if (fieldKey) {
+            try { document.getElementById(`field-${fieldKey}`)?.focus({ preventScroll: true }); } catch {}
+        }
+    }
+
     // ---- Validation ----
     function validate(): string | null {
+        invalidKey = '';
         // בקטגוריות mapFirst בודקים רק את שדות שלב-המפה (השאר נערך בדף הפריט)
         for (const field of activeFields) {
             if (!isFieldVisible(field)) continue;
@@ -836,12 +851,14 @@
             if (field.type === 'images') {
                 let count = 0;
                 try { count = JSON.parse(formValues[field.key] || '[]').length; } catch { count = 0; }
-                if (count === 0) return `השדה "${field.label}" הוא חובה`;
+                if (count === 0) { invalidKey = field.key; return `השדה "${field.label}" הוא חובה`; }
             } else if (field.type === 'date') {
                 if (!/^\d{4}-\d{2}-\d{2}$/.test(formValues[field.key] ?? '') || /(^0000|-00)/.test(formValues[field.key])) {
+                    invalidKey = field.key;
                     return `השדה "${field.label}" הוא חובה - בחרו יום, חודש ושנה`;
                 }
             } else if (!formValues[field.key]?.trim()) {
+                invalidKey = field.key;
                 return `השדה "${field.label}" הוא חובה`;
             }
         }
@@ -927,7 +944,7 @@
         errorMsg = '';
         serverFailed = false;
         const err = validate();
-        if (err) { errorMsg = err; return; }
+        if (err) { void failWith(err, false, invalidKey); return; }
 
         // אם לא מחובר - שמור טיוטא והפנה להרשמה
         if (!userId) {
@@ -996,6 +1013,7 @@
             topLevel.label = parts.join(', ');
         }
 
+        let failedStatus = 0;
         try {
             const res = await fetch('/api/items', {
                 method: 'POST',
@@ -1012,11 +1030,11 @@
                 }),
             });
 
+            failedStatus = res.status;
             const result = await res.json();
             if (!result.success) {
-                errorMsg = result.message ?? 'שגיאה בשמירה';
-                serverFailed = res.status >= 500;
                 submitting = false;
+                void failWith(result.message ?? 'שגיאה בשמירה', res.status >= 500);
                 return;
             }
 
@@ -1080,9 +1098,17 @@
             }
 
         } catch {
-            errorMsg = 'בעיית תקשורת - נסה שוב';
-            serverFailed = true;
+            // תשובה שאינה JSON: 413 מה-CDN (תמונות גדולות), דף שגיאה של התשתית, או שאין רשת בכלל.
+            // מה שמולא נשאר בטופס (הדף לא נטען מחדש) - אומרים מה קרה ומה לעשות.
             submitting = false;
+            void failWith(
+                failedStatus === 413
+                    ? 'התמונות או הקבצים גדולים מדי לשליחה - הקטינו אותם או הסירו חלק מהם ונסו שוב. מה שמילאתם נשמר בטופס.'
+                    : failedStatus >= 500
+                        ? 'השרת נתקל בתקלה זמנית - מה שמילאתם נשמר בטופס, נסו שוב בעוד רגע.'
+                        : 'בעיית תקשורת - נסה שוב',
+                true,
+            );
         }
     }
 
@@ -1184,8 +1210,10 @@
 
     {:else}
         <!-- Form -->
+        <!-- novalidate: בדפדפנים הפנימיים של וואטסאפ/טלגרם בועת ה-required לא מוצגת. validate() בודק ואומר מה חסר -->
         <form
             onsubmit={handleSubmit}
+            novalidate
             class="rounded-2xl border {colors.border} {colors.bg} p-4 md:p-8 grid grid-cols-2 gap-x-3 gap-y-3.5 md:gap-5"
         >
             {#if fromUpgrade}
@@ -1780,6 +1808,7 @@
                             placeholder={trOr($_, cfFieldKey(categoryId, field, 'ph'), field.placeholder ?? '')}
                             class="{inputClass}"
                             required={field.required}
+                            maxlength={field.maxLength ?? (field.key === 'contact' || field.key === 'phone' || field.key === 'address' ? 255 : undefined)}
                             dir={field.type === 'tel' || field.type === 'email' ? 'ltr' : 'rtl'}
                         />
                     {/if}
@@ -1914,7 +1943,7 @@
             <!-- Error -->
             {#if errorMsg}
                 <!-- grid-column מפורש - שהתיבה לעולם לא תיצטמצם לעמודה אחת צרה -->
-                <div class="col-span-2 w-full rounded-xl border border-red-500/30 bg-red-900/20 px-4 py-3"
+                <div bind:this={errorEl} role="alert" class="col-span-2 w-full rounded-xl border border-red-500/30 bg-red-900/20 px-4 py-3"
                      style="grid-column: 1 / -1;">
                     <p class="text-red-400 text-sm font-bold">{errorMsg}</p>
                     {#if serverFailed}
