@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { signIn } from '@auth/sveltekit/client';
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { get } from 'svelte/store';
 	import { t, locale } from 'svelte-i18n';
 	import { onMount } from 'svelte';
@@ -16,6 +16,18 @@
 	// השרת מוסיף ל-form גם "taken" (מה כבר תפוס) ו-"field" (איזה שדה לתקן); הטיפוס שנגזר מהפעולות לא כולל אותם
 	const takenKind = $derived((form as { taken?: string } | null)?.taken);
 
+	// שם משתמש ואימייל ב-bind:value ולא value={form?.…}: בדף שעובר SSR, שדה עם value={…} מאבד בהידרציה
+	// את מטמון הערך, והרינדור הבא (isLoading בלחיצה, הודעת שגיאה) כותב את form?.… חזרה לשדה ומוחק את
+	// מה שהוקלד - גם כשהשליחה נכשלה ברשת. (defaultValue לא מתאים כאן: ה-SSR של Svelte 5.51 משמיט אותו.)
+	// ערך התחלתי מ-form (מוצג גם בלי JS אחרי כשל), ואחרי תשובת שרת - מה שהשרת החזיר (לפעמים מנוקה).
+	let username = $state(untrack(() => form?.username ?? ''));
+	let email = $state(untrack(() => form?.email ?? ''));
+	$effect.pre(() => {
+		const f = form as { username?: string; email?: string } | null;
+		if (typeof f?.username === 'string') username = f.username;
+		if (typeof f?.email === 'string') email = f.email;
+	});
+
 	// שמות קצרים לשדות בהודעת "חסר למלא" (התוויות בטופס מוצגות בשפת הממשק)
 	const FIELD_LABELS: Record<string, string> = {
 		username: 'שם משתמש',
@@ -26,10 +38,8 @@
 	let formEl = $state<HTMLFormElement | null>(null);
 	/** מציע שם פנוי: ממלא את שדה שם המשתמש ומתמקד בו */
 	function suggestUsername(base: string) {
-		const el = document.getElementById('username') as HTMLInputElement | null;
-		if (!el) return;
-		el.value = `${base}2`;
-		el.focus();
+		username = `${base}2`;
+		document.getElementById('username')?.focus();
 	}
 
 	// יעד חזרה (למשל "בקשה להיות שדכן"): נשמר בדפדפן כי טופס ההרשמה (?/register)
@@ -304,7 +314,7 @@
 							required
 							maxlength="255"
 							autocomplete="username"
-							value={form?.username ?? ''}
+							bind:value={username}
 							class="flex-1 min-w-0 bg-[#1e293b] border border-white/10 rounded-xl px-4 py-3
 							       text-white placeholder-gray-500 focus:outline-none focus:border-purple-500
 							       focus:ring-1 focus:ring-purple-500 transition-colors"
@@ -324,7 +334,7 @@
 							required
 							maxlength="255"
 							autocomplete="email"
-							value={form?.email ?? ''}
+							bind:value={email}
 							class="flex-1 min-w-0 bg-[#1e293b] border border-white/10 rounded-xl px-4 py-3
 							       text-white placeholder-gray-500 focus:outline-none focus:border-purple-500
 							       focus:ring-1 focus:ring-purple-500 transition-colors"
