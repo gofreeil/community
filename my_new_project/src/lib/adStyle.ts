@@ -79,7 +79,20 @@ export interface AdStyle {
     mobSubY: number;
     mobCtaX: number;
     mobCtaY: number;
+    /** פרסומת מוכנה: המפרסם העלה תמונה גמורה (עם הטקסט והלוגו בתוכה).
+     *  מוצגת כמו שהיא, בלי רצועה, כותרת, סלוגן וכפתור מעליה. */
+    readyMade: boolean;
 }
+
+/**
+ * מידות הפרסומת המוכנה, בפיקסלים של הקובץ שהמפרסם מעלה.
+ * מחשב: הטור הימני רחב 144px (w-36), ולכן הכרטיס 144×480 (יחס 3:10),
+ * קרוב לגובה הכרטיס המעוצב (תמונה 144×450 + רצועת CTA); הקובץ כפול
+ * מזה כדי שיהיה חד במסכי רטינה. נייד: החלונית רחבה עד 384px (max-w-sm),
+ * ריבוע 1:1 בגודל הסטנדרטי של פרסומות ברשתות.
+ */
+export const READY_MADE_DESKTOP = { w: 300, h: 1000 } as const;
+export const READY_MADE_MOBILE = { w: 1080, h: 1080 } as const;
 
 /** טווח ההזזה בנייד (באחוזי רוחב הכרטיס) */
 export const MOB_OFFSET_MIN = -50;
@@ -124,6 +137,7 @@ export const DEFAULT_AD_STYLE: AdStyle = {
     subLineHeight: DEFAULT_SUB_LINE_HEIGHT,
     subAlign: 'right',
     mobTitleX: 0, mobTitleY: 0, mobSubX: 0, mobSubY: 0, mobCtaX: 0, mobCtaY: 0,
+    readyMade: false,
 };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -171,6 +185,7 @@ export function parseAdStyle(raw: unknown): AdStyle | null {
         mobTitleX: mobOffset(o.mobTitleX), mobTitleY: mobOffset(o.mobTitleY),
         mobSubX: mobOffset(o.mobSubX), mobSubY: mobOffset(o.mobSubY),
         mobCtaX: mobOffset(o.mobCtaX), mobCtaY: mobOffset(o.mobCtaY),
+        readyMade: o.readyMade === true,
     };
 }
 

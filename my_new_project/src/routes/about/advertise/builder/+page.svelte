@@ -10,6 +10,7 @@
         bandCorners, DEFAULT_AD_STYLE, logoCornerSide, type AdStyle, type SubAlign,
         DEFAULT_SUB_FONT_SIZE, SUB_FONT_SIZE_MIN, SUB_FONT_SIZE_MAX,
         DEFAULT_SUB_LINE_HEIGHT, SUB_LINE_HEIGHT_MIN, SUB_LINE_HEIGHT_MAX,
+        READY_MADE_DESKTOP, READY_MADE_MOBILE,
     } from "$lib/adStyle";
     import { logoClearance } from "$lib/logoClearance";
     import { AD_DRAFT_KEY, clearAdSubmitted, getAdIntent, setAdIntent, getAdEditTarget, setAdEditTarget, clearAdEditTarget, setAdEditInPlace, setAdEditReturn, type AdIntent } from "$lib/adDraft";
@@ -273,6 +274,41 @@
     let mobileImageObjectY = $state<number>(50);
     let mobileImageZoom    = $state<number>(1);
     let mobileImageFit = $derived({ x: mobileImageObjectX, y: mobileImageObjectY, z: mobileImageZoom });
+    // ===== פרסומת מוכנה =====
+    // מפרסם שכבר יש לו פרסומת גמורה (מעצב, קנבה) מעלה אותה כמו שהיא ולא
+    // עובר את שבעת השלבים. אותם שדות בדיוק: mainImage = הקובץ למחשב (טור
+    // הפרסומות), mobileImage = הקובץ לנייד. הדגל נוסע ב-adStyle.readyMade,
+    // והאתר מציג את התמונה לבדה, בלי רצועה, כותרת וכפתור מעליה.
+    let readyMade = $state(false);
+    let rmDims = $state<{ main: { w: number; h: number } | null; mobile: { w: number; h: number } | null }>({ main: null, mobile: null });
+    let isDraggingRmMobile = $state(false);
+    // המידות האמיתיות של הקבצים, כדי להגיד למפרסם אם הם מתאימים למשבצת
+    $effect(() => {
+        if (!browser || !readyMade) return;
+        for (const [key, src] of [["main", mainImage], ["mobile", mobileImage]] as const) {
+            if (!src) { rmDims[key] = null; continue; }
+            const img = new Image();
+            img.onload = () => (rmDims[key] = { w: img.naturalWidth, h: img.naturalHeight });
+            img.src = src;
+        }
+    });
+    /** הערה על קובץ שלא במידות: יחס אחר = פסים כהים סביב, קטן מדי = מטושטש */
+    function rmDimsNote(d: { w: number; h: number } | null, want: { w: number; h: number }): string {
+        if (!d || !d.w || !d.h) return "";
+        const ratioOff = Math.abs(d.w / d.h - want.w / want.h) / (want.w / want.h) > 0.04;
+        const small = d.w < want.w * 0.6;
+        if (!ratioOff && !small) return "";
+        const why = [ratioOff ? $_('advertise.rm_ratio_off') : "", small ? $_('advertise.rm_too_small') : ""].filter(Boolean).join(" ");
+        return $_('advertise.rm_dims_note', { values: { w: d.w, h: d.h, want: `${want.w}×${want.h}`, why } });
+    }
+    // פרסומת מוכנה: הטקסט כבר בתוך התמונה, נדרשים רק הקובץ למחשב ושם לזיהוי.
+    // מה שחסר נכתב ליד הכפתור, ולא כפתור אפור בלי מילה.
+    let rmMissing = $derived.by(() => {
+        const out: string[] = [];
+        if (!mainImage) out.push($_('advertise.rm_missing_desktop'));
+        if (!title.trim()) out.push($_('advertise.rm_missing_title'));
+        return out;
+    });
     // מה שמוצג בפועל בתצוגת הנייד - התמונה הייעודית אם הועלתה, אחרת הראשית
     let previewMobileImage = $derived(mobileImage || mainImage);
     let previewMobileFit   = $derived(mobileImage ? mobileImageFit : mainImageFit);
@@ -439,6 +475,7 @@
         subLineHeight,
         subAlign,
         mobTitleX, mobTitleY, mobSubX, mobSubY, mobCtaX, mobCtaY,
+        readyMade,
     });
 
     // Reserve room for a corner logo next to the title - same shared helper the
@@ -615,6 +652,21 @@
         uploadErrorVisible = false;
     }
 
+    // ===== Drop without a file (toast / inline in the ready-made panel) =====
+    // גרירת תמונה מתוך חלון דפדפן אחר מגיעה כקישור, בלי קובץ. בלי הודעה
+    // לא קורה כלום, והמפרסם לא מבין למה התמונה לא עלתה.
+    let dropNoFileVisible = $state(false);
+    let dropNoFileTimer: number | null = null;
+    function showDropNoFile() {
+        if (dropNoFileTimer) { clearTimeout(dropNoFileTimer); dropNoFileTimer = null; }
+        dropNoFileVisible = true;
+        dropNoFileTimer = window.setTimeout(() => { dropNoFileVisible = false; dropNoFileTimer = null; }, 12000);
+    }
+    function dismissDropNoFile() {
+        if (dropNoFileTimer) { clearTimeout(dropNoFileTimer); dropNoFileTimer = null; }
+        dropNoFileVisible = false;
+    }
+
     async function processImageFile(file: File | null | undefined, target: "main" | "mobile" | "logo" | "landingImage" | { kind: "product"; id: number }) {
         if (!file) return;
         if (!file.type.startsWith("image/")) {
@@ -720,6 +772,12 @@
         e.stopPropagation();
         setActive(false);
         const f = e.dataTransfer?.files?.[0];
+        // גרירה מתוך חלון דפדפן מביאה קישור ולא קובץ: בלי הסבר המפרסם
+        // בטוח שהתמונה נקלטה
+        if (!f) {
+            showDropNoFile();
+            return;
+        }
         await processImageFile(f, target);
     }
 
@@ -881,6 +939,7 @@
                 mobTitleX = num0(d.mobTitleX); mobTitleY = num0(d.mobTitleY);
                 mobSubX   = num0(d.mobSubX);   mobSubY   = num0(d.mobSubY);
                 mobCtaX   = num0(d.mobCtaX);   mobCtaY   = num0(d.mobCtaY);
+                readyMade       = d.readyMade === true;
                 hoverText       = d.hoverText ?? "";
                 cta             = (d.cta && d.cta !== "לפרטים נוספים") ? d.cta : "הקלק לפרטים והזמנות";
                 gradient        = d.gradient ?? gradient;
@@ -922,6 +981,8 @@
             const inplace = params.get("inplace");
             setAdEditInPlace(inplace === "1" ? "shop" : inplace === "ad" ? "ad" : false);
             shopEdit = inplace === "1";
+            // כרטיס מוצר מהחנות נבנה מנתוני המוצר - אין לו מצב "פרסומת מוכנה"
+            if (shopEdit) readyMade = false;
             // ומשם חוזרים למסך הניהול, לערוך את הכרטיס הבא
             setAdEditReturn(inplace === "1" || inplace === "ad" ? params.get("return") : null);
             setAdIntent("edit");
@@ -964,7 +1025,7 @@
             logo, logoOriginal, hasCircleCrop, logoShape, logoBg, logoSize, hoverLogo, hoverLogoX, hoverLogoY, hoverLogoSize, logoPosition, logoPositionExplicit, logoFreeX, logoFreeY, mainImage, mainImageObjectX, mainImageObjectY, mainImageZoom,
             mobileImage, mobileImageObjectX, mobileImageObjectY, mobileImageZoom, title, titleColor, titleOffsetY, titleFontSize, lpLogoAlign, lpLogoBg, lpLogoSize,
             subtitle, subFontSize, subLineHeight, subAlign, hoverText, cta, gradient, diagHeight,
-            mobTitleX, mobTitleY, mobSubX, mobSubY, mobCtaX, mobCtaY,
+            mobTitleX, mobTitleY, mobSubX, mobSubY, mobCtaX, mobCtaY, readyMade,
             landingHeadline, landingPitch, landingExtended, landingImage, landingAdvantages, uniqueness, phone, whatsapp, website,
             email, address, hours, products,
         };
@@ -1046,6 +1107,7 @@
             // העיצוב שנשמר עם המודעה; מודעה ותיקה (null) נשארת על כללי ברירת
             // המחדל של הבילדר - אותם כללים שמעצבים אותה גם על האתר.
             const st = ad.adStyle;
+            readyMade = st?.readyMade === true;
             if (st) {
                 logoShape            = st.logoShape === "circle" ? "circle" : "square";
                 hasCircleCrop        = st.logoShape === "circle";
@@ -1118,6 +1180,8 @@
     let movingToLanding = $state(false);
     async function goToLandingEditor() {
         if (movingToLanding) return;
+        // פרסומת מוכנה בלי קובץ או שם - ההסבר כבר מוצג ליד הכפתור
+        if (readyMade && rmMissing.length > 0) return;
         movingToLanding = true;
         // מעבר מכוון לעורך דף הנחיתה - לא "יציאה מהאתר". הטיוטה כבר נשמרה
         // ב-localStorage והעורך הבא קורא בדיוק אותה, ולכן אזהרת beforeunload
@@ -1284,6 +1348,20 @@
         </div>
     {/if}
 
+    <!-- Floating toast: a link was dropped instead of a file (design mode; the
+         ready-made panel shows the same text inline, next to its drop zones) -->
+    {#if dropNoFileVisible && !readyMade}
+        <div class="compress-toast error-toast" role="alert">
+            <button type="button" class="compress-toast-close" onclick={dismissDropNoFile} aria-label={$_('advertise.b_close_notice')}>✕</button>
+            <div class="flex items-start gap-3">
+                <span class="text-3xl flex-shrink-0">🔗</span>
+                <p class="flex-1 min-w-0 text-right text-red-100 text-sm md:text-base font-bold leading-relaxed m-0">
+                    {$_('advertise.rm_drop_no_file')}
+                </p>
+            </div>
+        </div>
+    {/if}
+
     <!-- Persistent warning: draft exceeds localStorage quota and is NOT being saved -->
     {#if draftSaveFailed}
         <div class="compress-toast error-toast draft-warn" role="alert">
@@ -1401,6 +1479,127 @@
         </div>
     </div>
 
+    <!-- ========== בחירת דרך: לעצב כאן, או להעלות פרסומת מוכנה ========== -->
+    {#if !shopEdit}
+    <div class="rm-switch" role="radiogroup" aria-label={$_('advertise.rm_switch_aria')}>
+        <button type="button" role="radio" aria-checked={!readyMade} class:active={!readyMade}
+                onclick={() => (readyMade = false)}
+                title={$_('advertise.rm_design_tip')}>🎨 {$_('advertise.rm_design')}</button>
+        <button type="button" role="radio" aria-checked={readyMade} class:active={readyMade}
+                onclick={() => (readyMade = true)}
+                title={$_('advertise.rm_ready_tip')}>🖼️ {$_('advertise.rm_ready')}</button>
+    </div>
+    {/if}
+
+    {#if readyMade && !shopEdit}
+    <!-- ========== פרסומת מוכנה: שני קבצים במידות קבועות + שם ========== -->
+    <section class="step-card rm-panel">
+        <p class="step-help">{$_('advertise.rm_help')}</p>
+
+        <div class="rm-grid">
+            <!-- מחשב: המשבצת בטור הפרסומות, בגודל האמיתי שלה (144×480) -->
+            <div class="rm-slot">
+                <p class="rm-slot-title">🖥️ {$_('advertise.rm_desktop')} <span class="rm-req">*</span></p>
+                <p class="rm-dims">
+                    <strong dir="ltr">{READY_MADE_DESKTOP.w} × {READY_MADE_DESKTOP.h}</strong>
+                    {$_('advertise.rm_px')} · {$_('advertise.rm_ratio')} <span dir="ltr">3:10</span>
+                </p>
+                <label class="rm-zone rm-zone-desktop"
+                       class:dragging={isDraggingMain}
+                       ondragover={(e) => dragOver(e, v => isDraggingMain = v)}
+                       ondragleave={(e) => dragLeave(e, v => isDraggingMain = v)}
+                       ondrop={(e) => handleDrop(e, "main", v => isDraggingMain = v)}>
+                    {#if mainImage}
+                        <img src={mainImage} alt={$_('advertise.rm_desktop')} />
+                        <button type="button" class="remove-x" onclick={(e) => { e.preventDefault(); clearImage("main"); }} aria-label={$_('advertise.b_remove_image')}>✕</button>
+                    {:else}
+                        <span class="rm-empty">
+                            <span aria-hidden="true">📤</span>
+                            {isDraggingMain ? $_('advertise.b_drop_here') : $_('advertise.b_click_or_drag')}
+                            <small dir="ltr">{READY_MADE_DESKTOP.w}×{READY_MADE_DESKTOP.h}</small>
+                        </span>
+                    {/if}
+                    <input type="file" accept="image/*" onchange={(e) => handleImage(e, "main")} class="hidden" />
+                </label>
+                {#if rmDimsNote(rmDims.main, READY_MADE_DESKTOP)}
+                    <p class="rm-note">⚠️ {rmDimsNote(rmDims.main, READY_MADE_DESKTOP)}</p>
+                {/if}
+            </div>
+
+            <!-- נייד: החלונית שנפתחת לגולש (ריבוע) -->
+            <div class="rm-slot">
+                <p class="rm-slot-title">📱 {$_('advertise.rm_mobile')}</p>
+                <p class="rm-dims">
+                    <strong dir="ltr">{READY_MADE_MOBILE.w} × {READY_MADE_MOBILE.h}</strong>
+                    {$_('advertise.rm_px')} · {$_('advertise.rm_ratio')} <span dir="ltr">1:1</span>
+                </p>
+                <label class="rm-zone rm-zone-mobile"
+                       class:dragging={isDraggingRmMobile}
+                       ondragover={(e) => dragOver(e, v => isDraggingRmMobile = v)}
+                       ondragleave={(e) => dragLeave(e, v => isDraggingRmMobile = v)}
+                       ondrop={(e) => handleDrop(e, "mobile", v => isDraggingRmMobile = v)}>
+                    {#if mobileImage}
+                        <img src={mobileImage} alt={$_('advertise.rm_mobile')} />
+                        <button type="button" class="remove-x" onclick={(e) => { e.preventDefault(); clearImage("mobile"); }} aria-label={$_('advertise.b_remove_image')}>✕</button>
+                    {:else}
+                        <span class="rm-empty">
+                            <span aria-hidden="true">📤</span>
+                            {isDraggingRmMobile ? $_('advertise.b_drop_here') : $_('advertise.b_click_or_drag')}
+                            <small dir="ltr">{READY_MADE_MOBILE.w}×{READY_MADE_MOBILE.h}</small>
+                        </span>
+                    {/if}
+                    <input type="file" accept="image/*" onchange={(e) => handleImage(e, "mobile")} class="hidden" />
+                </label>
+                {#if mobileImage}
+                    {#if rmDimsNote(rmDims.mobile, READY_MADE_MOBILE)}
+                        <p class="rm-note">⚠️ {rmDimsNote(rmDims.mobile, READY_MADE_MOBILE)}</p>
+                    {/if}
+                {:else}
+                    <p class="rm-hint">{$_('advertise.rm_mobile_optional')}</p>
+                {/if}
+            </div>
+        </div>
+
+        {#if dropNoFileVisible}
+            <p class="rm-issue" role="alert">⛔ {$_('advertise.rm_drop_no_file')}</p>
+        {/if}
+
+        <label class="rm-title">
+            <span>{$_('advertise.rm_title_label')} <span class="rm-req">*</span></span>
+            <input type="text" bind:value={title} maxlength="60"
+                   placeholder={$_('advertise.rm_title_ph')}
+                   title={$_('advertise.rm_title_tip')} />
+        </label>
+
+        <div class="step-nav-row">
+            <button type="button" onclick={openHelp}
+                    aria-label={$_('advertise.b_help_btn_aria')}
+                    title={$_('advertise.b_help_tooltip')}
+                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-amber-400/50 text-gray-200 hover:text-amber-300 font-bold transition-colors">
+                <span aria-hidden="true">😩</span>
+                <span>{$_('advertise.b_help_btn')}</span>
+                <span aria-hidden="true">🆘</span>
+            </button>
+            <button type="button" class="step-nav-btn" onclick={goToLandingEditor}
+                    disabled={movingToLanding || rmMissing.length > 0}
+                    title={$_('advertise.rm_next_tip')}>
+                {#if movingToLanding}
+                    <span aria-hidden="true">⏳</span>
+                    {$_('advertise.b_moving_landing')}
+                {:else}
+                    {$_('advertise.b_to_next')} <span aria-hidden="true">←</span>
+                {/if}
+            </button>
+        </div>
+
+        <!-- החסימה מוסברת ליד הכפתור — מה חסר, ולא כפתור אפור בלי מילה -->
+        {#if rmMissing.length > 0}
+            <p class="rm-block-note" role="alert">
+                {$_('advertise.rm_block_missing')} <strong>{rmMissing.join(", ")}</strong>.
+            </p>
+        {/if}
+    </section>
+    {:else}
     <!-- ========== Two-column wrapper: steps on right (RTL start), live demo on left (RTL end) ========== -->
     <div class="builder-cols">
     <div class="builder-steps">
@@ -2226,6 +2425,7 @@
     </aside>
 
     </div><!-- /.builder-cols -->
+    {/if}
 
 </div>
 {/if}
@@ -2362,6 +2562,76 @@
         top: auto;
         bottom: 1rem;
     }
+
+    /* ============== לעצב כאן / פרסומת מוכנה ============== */
+    .rm-switch {
+        display: flex; justify-content: center; gap: 0.4rem;
+        margin: 0 auto 1rem; padding: 0.25rem;
+        width: fit-content; max-width: 100%;
+        border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 999px;
+        background: rgba(255, 255, 255, 0.04);
+    }
+    .rm-switch button {
+        border: none; border-radius: 999px; padding: 0.45rem 1rem;
+        background: transparent; color: rgb(209, 213, 219);
+        font: inherit; font-size: 0.88rem; font-weight: 700;
+        cursor: pointer; transition: background 0.15s, color 0.15s;
+    }
+    .rm-switch button:hover { color: #fff; }
+    .rm-switch button.active { background: linear-gradient(135deg, #f59e0b, #ea580c); color: #fff; }
+    .rm-grid {
+        display: flex; flex-wrap: wrap; gap: 1.5rem;
+        justify-content: center; align-items: flex-start;
+    }
+    .rm-slot {
+        display: flex; flex-direction: column; align-items: center;
+        gap: 0.35rem; max-width: 260px;
+    }
+    .rm-slot-title { margin: 0; color: #fff; font-weight: 800; font-size: 0.95rem; }
+    .rm-dims { margin: 0; color: rgb(203, 213, 225); font-size: 0.8rem; }
+    .rm-dims strong { color: #fbbf24; font-size: 0.95rem; }
+    .rm-req { color: #f87171; }
+    /* המשבצות בגודל האמיתי שבו הפרסומת מוצגת: 144×480 בטור, ריבוע בנייד */
+    .rm-zone {
+        position: relative; display: flex; align-items: center; justify-content: center;
+        border: 2px dashed rgba(245, 158, 11, 0.5); border-radius: 0.5rem;
+        background: #0f172a; cursor: pointer; overflow: hidden;
+        transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .rm-zone:hover { border-color: rgba(245, 158, 11, 0.85); }
+    .rm-zone.dragging { border-color: #22c55e; box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.18); }
+    .rm-zone-desktop { width: 144px; aspect-ratio: 3 / 10; }
+    .rm-zone-mobile { width: 240px; aspect-ratio: 1 / 1; }
+    /* contain: שום חלק מהפרסומת לא נחתך; קובץ ביחס אחר מקבל פסים כהים */
+    .rm-zone img { width: 100%; height: 100%; object-fit: contain; }
+    .rm-empty {
+        display: flex; flex-direction: column; align-items: center; gap: 0.3rem;
+        padding: 0.5rem; text-align: center;
+        color: rgb(229, 231, 235); font-size: 0.82rem; font-weight: 700;
+    }
+    .rm-empty > span { font-size: 1.6rem; }
+    .rm-empty small { color: rgb(156, 163, 175); font-weight: 600; }
+    .rm-note, .rm-hint { margin: 0; font-size: 0.78rem; line-height: 1.45; text-align: center; }
+    .rm-note { color: #fde68a; }
+    .rm-hint { color: rgb(156, 163, 175); }
+    .rm-issue, .rm-block-note {
+        margin: 0.75rem auto 0; max-width: 32rem; padding: 0.5rem 0.75rem;
+        border-radius: 0.6rem; font-size: 0.85rem; font-weight: 700; line-height: 1.45; text-align: center;
+    }
+    .rm-issue { border: 1px solid rgba(239, 68, 68, 0.45); background: rgba(239, 68, 68, 0.1); color: #fecaca; }
+    .rm-block-note { border: 1px solid rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.08); color: #fde68a; }
+    .rm-title {
+        display: flex; flex-direction: column; gap: 0.3rem;
+        max-width: 28rem; margin: 1.1rem auto 0;
+        color: #fff; font-weight: 700; font-size: 0.88rem;
+    }
+    .rm-title input {
+        padding: 0.55rem 0.75rem; border-radius: 0.6rem;
+        border: 1px solid rgba(255, 255, 255, 0.15); background: #0f172a;
+        color: #fff; font: inherit; font-weight: 500;
+    }
+    .rm-title input:focus { outline: 2px solid #f59e0b; outline-offset: 1px; }
+    .rm-panel .step-nav-btn:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: none; }
 
     /* ============== Step Card ============== */
     :global(.step-card) {
