@@ -301,6 +301,8 @@
         const why = [ratioOff ? $_('advertise.rm_ratio_off') : "", small ? $_('advertise.rm_too_small') : ""].filter(Boolean).join(" ");
         return $_('advertise.rm_dims_note', { values: { w: d.w, h: d.h, want: `${want.w}×${want.h}`, why } });
     }
+    // לפני rmMissing: שימוש ב-title לפני ההגדרה שלו מפיל את הדף בשרת (500)
+    let title           = $state<string>("");
     // פרסומת מוכנה: הטקסט כבר בתוך התמונה, נדרשים רק הקובץ למחשב ושם לזיהוי.
     // מה שחסר נכתב ליד הכפתור, ולא כפתור אפור בלי מילה.
     let rmMissing = $derived.by(() => {
@@ -312,7 +314,6 @@
     // מה שמוצג בפועל בתצוגת הנייד - התמונה הייעודית אם הועלתה, אחרת הראשית
     let previewMobileImage = $derived(mobileImage || mainImage);
     let previewMobileFit   = $derived(mobileImage ? mobileImageFit : mainImageFit);
-    let title           = $state<string>("");
     let titleColor      = $state<string>("#ffffff");
     let titleFontSize   = $state<number>(1.15);
     // לוגו בדף הנחיתה (נקבע בעמוד הנחיתה) - נשמר בטיוטה כדי שלא יתאפס בעריכה
