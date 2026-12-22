@@ -192,6 +192,8 @@ interface StrapiAdAttrs {
 }
 
 interface StrapiAd extends StrapiAdAttrs {
+    /** חותם התמונות מהשרת - רק ברשימה הרזה (light=1) */
+    img_version?: string;
     id: number;
     documentId: string;
     createdAt?: string;
@@ -259,7 +261,8 @@ function fromStrapi(s: StrapiAd): SubmittedAd {
         paymentUnverified: s.landing?._paymentUnverified === true,
         mobileImage,
         mobileImageFit: parseAdImageFit(s.landing?.mobileImageFit),
-        imgVersion: imageStamp(logo, mainImage, mobileImage, ...landingImages),
+        // ברשימה הרזה (listApprovedLive) אין תמונות לגזור מהן - השרת שולח את החותם
+        imgVersion: s.img_version ?? imageStamp(logo, mainImage, mobileImage, ...landingImages),
         // null במודעות שנשלחו לפני שהעיצוב נשמר — הצרכן נופל ל-legacyAdStyle
         adStyle: parseAdStyle(s.landing?.adStyle),
         landing: s.landing ?? emptyLanding(),
@@ -497,6 +500,26 @@ export async function listApproved(): Promise<SubmittedAd[]> {
     return [...withoutReplaced(await listByStatus('approved'))].sort(byDisplayOrder);
 }
 
+/**
+ * המאושרות בלי התמונות, לתצוגה באתר: ה-layout רץ בכל ניווט, והרשימה המלאה שוקלת ~11MB
+ * (base64 של כל אתרי הרשת). light=1 (community-backend) מחזיר 'data:' במקום כל תמונה,
+ * בתשובה אחת בלי עמודים. בלי site - פרסומות ותיקות של האתר הזה הן בלי _site.
+ * לקריאה בלבד: אסור לכתוב רשומה כזו חזרה ל-Strapi, התמונות שלה יימחקו.
+ */
+async function fetchApprovedLight(): Promise<SubmittedAd[]> {
+    try {
+        const res = await strapiGet<{ data: StrapiAd[] }>(ENDPOINT, {
+            light: '1',
+            'filters[ad_status][$eq]': 'approved',
+            'pagination[pageSize]':    '100',
+        });
+        return (res.data ?? []).filter(belongsToThisSite).map(fromStrapi);
+    } catch (e) {
+        if (e instanceof StrapiContentTypeError) return [];
+        throw e;
+    }
+}
+
 /** האם הפרסומת אמורה להיות מוצגת לגולש עכשיו */
 function isLiveNow(ad: SubmittedAd, now = Date.now()): boolean {
     if (ad.paused) return false;
@@ -512,7 +535,8 @@ function isLiveNow(ad: SubmittedAd, now = Date.now()): boolean {
  */
 export async function listApprovedLive(): Promise<SubmittedAd[]> {
     const now = Date.now();
-    return (await listApproved()).filter(a => isLiveNow(a, now));
+    const list = await cached('ads:light:approved', TTL_ADS, fetchApprovedLight);
+    return [...withoutReplaced(list)].sort(byDisplayOrder).filter(a => isLiveNow(a, now));
 }
 
 // ============================================================
