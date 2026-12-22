@@ -2,7 +2,7 @@
     import { enhance } from '$app/forms';
     import { get } from 'svelte/store';
     import { _ } from 'svelte-i18n';
-    import { MSG_TYPE_LINKS } from '$lib/notificationKind';
+    import { MSG_TYPE_LINKS, safeMsgLink } from '$lib/notificationKind';
     import type { PageData } from './$types';
 
     let { data }: { data: PageData } = $props();
@@ -145,14 +145,13 @@
     }
 
     // יעד כללי להודעה: link מפורש ב-extra_fields, ואחרת לפי סוג ההודעה (אותה מפה כמו בהדר).
-    // רק נתיב פנימי. הודעות שכבר יש להן כפתור ייעודי למעלה לא מקבלות כפילות.
+    // נתיב פנימי או אתר ברשת (safeMsgLink). הודעות שכבר יש להן כפתור ייעודי למעלה לא מקבלות כפילות.
     function actionLink(extraFields: string): string {
         try {
             const f = JSON.parse(extraFields);
             const t = String(f?.type ?? '');
             if (t === 'ad_submission' || t === 'wish_request' || t === 'tier_upgrade') return '';
-            const l = typeof f?.link === 'string' && f.link.startsWith('/') ? f.link : '';
-            return l || MSG_TYPE_LINKS[t] || '';
+            return safeMsgLink(f?.link) || MSG_TYPE_LINKS[t] || '';
         } catch { return ''; }
     }
 
@@ -265,11 +264,11 @@
                     <div class="flex items-start justify-between gap-2 mb-2">
                         <div class="flex items-center gap-2">
                             <div class="w-8 h-8 rounded-full bg-gradient-to-br from-purple-500 to-blue-500 flex items-center justify-center text-white font-black text-sm flex-shrink-0">
-                                {sender.name?.charAt(0) || '?'}
+                                {sender.name?.charAt(0) || msg.icon || '?'}
                             </div>
                             <div>
                                 <p class="text-white font-bold text-sm leading-tight flex items-center gap-1">
-                                    {sender.name || $_('extras.m_anonymous')}
+                                    {sender.name || msg.label || $_('extras.m_anonymous')}
                                     {#if archived}<span class="text-amber-400 text-xs">{$_('extras.m_saved_badge')}</span>{/if}
                                 </p>
                                 {#if itemLabel}

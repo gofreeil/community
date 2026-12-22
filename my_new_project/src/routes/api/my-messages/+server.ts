@@ -1,7 +1,7 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { getMessagesByUserId, getItemsByCategoryAndStatus, getItemsByCategory } from '$lib/server/db';
 import { MATCHMAKER_REQUEST_CATEGORY } from '$lib/server/matchmaker';
-import { MSG_TYPE_LINKS } from '$lib/notificationKind';
+import { MSG_TYPE_LINKS, safeMsgLink } from '$lib/notificationKind';
 import { reconcileAdMessages } from '$lib/server/adNotifications';
 import { reconcileCoordinatorMessages } from '$lib/server/coordinatorNotifications';
 import { isSinglesReviewHandled, toPendingSinglesRefs, type PendingSinglesRef } from '$lib/singlesReviewHandled';
@@ -95,7 +95,7 @@ export const GET: RequestHandler = async ({ locals }) => {
                 created_at: m.created_at,
                 type,
                 icon: m.icon ?? '',
-                link: String(ef?.link ?? '') || MSG_TYPE_LINKS[type] || '',
+                link: safeMsgLink(ef?.link) || MSG_TYPE_LINKS[type] || '',
             };
         }));
     } catch (e) {

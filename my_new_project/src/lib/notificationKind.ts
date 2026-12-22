@@ -26,6 +26,8 @@ export const SYSTEM_MSG_TYPES = new Set<string>([
     'server_error',           // תקלת שרת
     'client_error',           // תקלה בדפדפן של גולש
     'order_failed',           // שליחת בקשת פרסום נכשלה
+    'network_alert',          // התראת ניהול מאתר אחר ברשת (הבאקאנד מעתיק מ-messages)
+    'idx_alert',              // אותו דבר מאתר האינדקס, לפני שהבאקאנד העתיק בעצמו
 ]);
 
 export function notificationChannel(type: string | null | undefined): NotificationChannel {
@@ -34,6 +36,12 @@ export function notificationChannel(type: string | null | undefined): Notificati
 
 export function isSystemNotification(type: string | null | undefined): boolean {
     return notificationChannel(type) === 'system';
+}
+
+/** קישור מהדאטה שמותר לפתוח מהתראה: נתיב פנימי, או אתר אחר ברשת. כל השאר - ריק. */
+export function safeMsgLink(link: unknown): string {
+    const l = typeof link === 'string' ? link : '';
+    return /^\/(?![/\\])/.test(l) || /^https:\/\/(?:[a-z0-9-]+\.)*gofreeil\.com(?:\/|$)/i.test(l) ? l : '';
 }
 
 /**

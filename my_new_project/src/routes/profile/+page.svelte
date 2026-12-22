@@ -2,7 +2,7 @@
 	import { enhance, deserialize } from "$app/forms";
 	import { isSinglesReviewHandled, type PendingSinglesRef } from "$lib/singlesReviewHandled";
 	import { locationDecisionMessage } from "$lib/locationDecisionText";
-	import { isSystemNotification } from "$lib/notificationKind";
+	import { isSystemNotification, safeMsgLink } from "$lib/notificationKind";
 	import CameraCapture from "$lib/components/CameraCapture.svelte";
 	import { beforeNavigate, goto, invalidateAll } from "$app/navigation";
 	import { signOut, signIn } from "@auth/sveltekit/client";
@@ -462,6 +462,12 @@
 		adDraftSubmitted = false;
 	}
 
+	// goto לא פותח אתר אחר - התראה מאתר ברשת נפתחת בניווט רגיל
+	function openMsgLink(link: string) {
+		if (link.startsWith("/")) goto(link);
+		else window.location.href = link;
+	}
+
 	// מיפוי סוג הודעת ניהול → מקום הטיפול בעמוד הניהול (כל הכרטיס נעשה קישור)
 	const MSG_TYPE_LINKS: Record<string, string> = {
 		coordinator_request: "/admin#coord-requests",
@@ -505,7 +511,7 @@
 							try {
 								ef = JSON.parse(m.extra_fields || "{}") ?? {};
 								efType = String(ef?.type ?? "");
-								efLink = (ef?.link as string | undefined) ?? undefined;
+								efLink = safeMsgLink(ef?.link) || undefined;
 								efRequesterId = ef?.requested_by_id ? String(ef.requested_by_id) : "";
 								efHasPin = ef?.requested_lat != null;
 								// מזהה הפרסומת - מאפשר אשר/דחה ישירות מהכרטיס
@@ -4206,8 +4212,8 @@
 						role={isClickable ? 'link' : undefined}
 						tabindex={isClickable ? 0 : undefined}
 						aria-label={isSinglesMatch ? tFn('profile.open_singles_board') : (isClickable ? tFn('profile.open_admin_msg') : undefined)}
-						onclick={isClickable ? () => goto(navTarget!) : undefined}
-						onkeydown={isClickable ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goto(navTarget!); } } : undefined}
+						onclick={isClickable ? () => openMsgLink(navTarget!) : undefined}
+						onkeydown={isClickable ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openMsgLink(navTarget!); } } : undefined}
 						class="flex items-start gap-3 rounded-2xl border px-4 py-3 transition-all
 							{isClickable ? 'cursor-pointer hover:scale-[1.01] hover:shadow-lg focus:outline-none focus:ring-2' : ''}
 							{isSinglesMatch ? 'hover:shadow-pink-500/10 focus:ring-pink-400/60' : (isClickable ? 'hover:shadow-blue-500/10 focus:ring-blue-400/60' : '')}
@@ -4508,7 +4514,7 @@
 											{#if msgLink}
 												<button
 													type="button"
-													onclick={(e) => { e.stopPropagation(); goto(msgLink); }}
+													onclick={(e) => { e.stopPropagation(); openMsgLink(msgLink); }}
 													class="text-xs font-black bg-pink-500/15 text-pink-200 border border-pink-500/40 hover:bg-pink-500/25 px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
 													title={tFn("profile.singles_review_open_title")}
 												>
@@ -4757,8 +4763,8 @@
 									role={handledLink ? "link" : undefined}
 									tabindex={handledLink ? 0 : undefined}
 									aria-label={handledLink ? tFn("profile.open_admin_msg") : undefined}
-									onclick={handledLink ? () => goto(handledLink) : undefined}
-									onkeydown={handledLink ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); goto(handledLink); } } : undefined}
+									onclick={handledLink ? () => openMsgLink(handledLink) : undefined}
+									onkeydown={handledLink ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openMsgLink(handledLink); } } : undefined}
 									class="flex items-start gap-3 rounded-2xl border border-green-500/20 bg-green-500/[0.04] px-4 py-3 transition-all
 										{handledLink ? 'cursor-pointer hover:border-green-400/40 hover:shadow-lg hover:shadow-green-500/10 focus:outline-none focus:ring-2 focus:ring-green-400/60' : ''}"
 								>
