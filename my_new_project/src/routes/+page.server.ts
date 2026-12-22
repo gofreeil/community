@@ -26,7 +26,7 @@ function slimForHome(i: DbItem): DbItem {
     // (JerusalemMap דרך isDisplayableImage) מקבל נתיב בדיוק כמו data URI.
     const mapImage = getMapImage(slim);
     if (mapImage.startsWith('data:')) {
-        slim.map_image = `/api/item-image/${i.id}/map?v=${imageStamp(mapImage)}`;
+        slim.map_image = `/api/item-image/${i.id}/map?v=${i.img_version ?? imageStamp(mapImage)}`;
     }
     return { ...i, extra_fields: JSON.stringify(slim) };
 }

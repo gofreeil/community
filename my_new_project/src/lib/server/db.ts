@@ -11,7 +11,7 @@ import { DEFAULT_DISCOUNT_CODES, type DiscountCode } from '$lib/discountCodes';
 import { isPrivateCategory } from '$lib/itemCategories';
 import { userTier } from '$lib/tiers';
 import { normalizeSmsPrefs, type SmsPrefs } from '$lib/smsPrefs';
-import { cached, invalidate, peekCached } from './cache.js';
+import { cached, invalidate } from './cache.js';
 import { unsubUrl } from './emailUnsub';
 
 // TTL לערכי ה-cache (במילישניות). קצר מספיק שעדכונים נראים מהר,
@@ -44,6 +44,8 @@ export interface DbItem {
     user_id: string | null;
     created_at: string;
     view_count: number;
+    /** חותם התמונות מהשרת - רק ברשימה הרזה (getAllItems) */
+    img_version?: string;
 }
 
 export interface CreateItemData {
@@ -152,6 +154,7 @@ export interface UpdateProfileData {
 // ============================================================
 
 interface StrapiItem {
+    img_version?: string;
     id: number;
     documentId: string;
     label: string;
@@ -251,6 +254,7 @@ function mapStrapiItem(item: StrapiItem): DbItem {
         user_id:      item.user_id      ?? null,
         created_at:   item.createdAt    ?? '',
         view_count:   item.view_count   ?? 0,
+        ...(item.img_version ? { img_version: item.img_version } : {}),
     };
 }
 
@@ -301,22 +305,36 @@ function mapUpUser(u: StrapiUpUser): DbUser {
 
 /** כל הפריטים הפעילים של האוסף המשותף — ללא תקרה (מדפדף עמוד-אחר-עמוד),
  *  כך שפריטים ישנים לא נושרים מהמפה ומהמונים כשהאוסף גדל. */
-export async function getAllItems(): Promise<DbItem[]> {
-    return cached('items:all', TTL_ITEMS, async () => {
-        try {
-            const data = await strapiGetAll<StrapiItem>('/api/items', {
-                'filters[status1][$eq]': 'active',
-                'sort':                  'createdAt:desc',
-            });
-            return data.map(mapStrapiItem);
-        } catch (e) {
-            if (e instanceof StrapiContentTypeError) {
-                console.warn('[db] getAllItems: content type not registered, returning []');
-                return [];
-            }
-            throw e;
+async function fetchActiveItems(extraParams: Record<string, string> = {}): Promise<DbItem[]> {
+    try {
+        const data = await strapiGetAll<StrapiItem>('/api/items', {
+            ...extraParams,
+            'filters[status1][$eq]': 'active',
+            'sort':                  'createdAt:desc',
+        });
+        return data.map(mapStrapiItem);
+    } catch (e) {
+        if (e instanceof StrapiContentTypeError) {
+            console.warn('[db] getAllItems: content type not registered, returning []');
+            return [];
         }
-    });
+        throw e;
+    }
+}
+
+/**
+ * כל הפריטים הפעילים, בלי תמונות: light=1 (community-backend) מחזיר 'data:' במקום כל
+ * תמונת base64 שב-extra_fields. הרשימה המלאה שוקלת ~23MB, וכל מופע קר משך אותה לפני
+ * שדף הבית נשלח. לקריאה בלבד: אסור לכתוב extra_fields מכאן חזרה, התמונות יימחקו
+ * (לכתיבה: getDbItemByIdFresh).
+ */
+export async function getAllItems(): Promise<DbItem[]> {
+    return cached('items:all', TTL_ITEMS, () => fetchActiveItems({ light: '1' }));
+}
+
+/** כמו getAllItems, עם התמונות המוטמעות - כבד. רק ל-GET הציבורי של /api/items. */
+export async function getAllItemsFull(): Promise<DbItem[]> {
+    return cached('items:full', TTL_ITEMS, () => fetchActiveItems());
 }
 
 export async function createItem(data: CreateItemData): Promise<DbItem> {
@@ -358,14 +376,11 @@ export async function getDbItemByIdFresh(id: string): Promise<DbItem | undefined
 }
 
 /**
- * פריט פעיל אחד לנתיב התמונה שעל המפה. כשרשימת הפריטים כבר חמה במופע -
- * ממנה, בלי round-trip. במופע קר - רק הרשומה הבודדת: שליפת כל האוסף (עם כל
- * תמונות ה-base64) בשביל תמונה אחת חצתה את ה-timeout מול Strapi והפילה 500.
+ * פריט פעיל אחד לנתיב התמונה שעל המפה. תמיד הרשומה הבודדת: ברשימת
+ * הפריטים (getAllItems) אין תמונות.
  * שגיאת רשת נזרקת החוצה (הנתיב מחזיר 503), "לא נמצא" = undefined.
  */
 export async function getActiveItemForImage(id: string): Promise<DbItem | undefined> {
-    const all = peekCached<DbItem[]>('items:all');
-    if (all) return all.find(i => i.id === id);
     return cached(`items:img:${id}`, TTL_ITEMS, async () => {
         const res = await strapiGet<{ data: StrapiItem[] }>('/api/items', {
             'filters[documentId][$eq]': id,

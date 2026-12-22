@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { createItem, getAllItems, getDbItemByIdFresh, incrementItemViewCount, getItemsByCategory, getItemsByUserId, updateItem, getAllSuperAdmins, getUserById, getMessagesByUserId, deleteItem } from '$lib/server/db';
+import { createItem, getAllItemsFull, getDbItemByIdFresh, incrementItemViewCount, getItemsByCategory, getItemsByUserId, updateItem, getAllSuperAdmins, getUserById, getMessagesByUserId, deleteItem } from '$lib/server/db';
 import { categoryConfig, getCategoryIcon, getCategoryColor } from '$lib/categoryFields';
 import { isPrivateCategory } from '$lib/itemCategories';
 import { categoryTier, tierMet } from '$lib/tiers';
@@ -171,7 +171,7 @@ export const GET: RequestHandler = async () => {
     // אחרת כל גולש היה מקבל אותן עם extra_fields מלא
     // כרטיסי פנויים/פנויות (טלפון, תיאור אישי) שייכים ללוח הסגור בלבד - לא
     // ל-endpoint ציבורי שכל אחד יכול לקרוא.
-    const items = await getAllItems();
+    const items = await getAllItemsFull();
     return json(items.filter((i) => !isPrivateCategory(i.category) && i.category !== 'singles'));
 };
 
