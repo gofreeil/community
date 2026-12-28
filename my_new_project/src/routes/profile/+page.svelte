@@ -6,12 +6,6 @@
 	import CameraCapture from "$lib/components/CameraCapture.svelte";
 	import { beforeNavigate, goto, invalidateAll } from "$app/navigation";
 	import { signOut, signIn } from "@auth/sveltekit/client";
-	import {
-		subscribeToPush,
-		unsubscribeFromPush,
-		saveSubscription,
-		deleteSubscription,
-	} from "$lib/push.js";
 	import { page } from "$app/state";
 	import { onMount, tick, untrack } from "svelte";
 	import type { CityEntry } from "$lib/neighborhoodsData";
@@ -2100,25 +2094,6 @@
 			: false,
 	);
 
-	// ===== Web Push =====
-	async function handleNotificationsToggle(enabled: boolean) {
-		if (enabled) {
-			const sub = await subscribeToPush();
-			if (sub) {
-				await saveSubscription(sub, data.user?.id);
-			} else {
-				// המשתמש סירב להרשאה - החזר toggle
-				notifications = false;
-			}
-		} else {
-			const reg = await navigator.serviceWorker?.getRegistration?.("/");
-			const sub = await reg?.pushManager?.getSubscription?.();
-			if (sub) {
-				await deleteSubscription(sub);
-				await unsubscribeFromPush();
-			}
-		}
-	}
 	let showTermsError = $state(false);
 	let termsAttention = $state(false);
 	let termsLabelEl = $state<HTMLElement | undefined>(undefined);
@@ -6870,12 +6845,6 @@
 											role="switch"
 											aria-checked={notifications}
 											class="sr-only peer"
-											onchange={(e) =>
-												handleNotificationsToggle(
-													(
-														e.target as HTMLInputElement
-													).checked,
-												)}
 										/>
 										<div
 											class="w-12 h-7 bg-gray-700 rounded-full peer-checked:bg-green-500
@@ -6910,6 +6879,8 @@
 									{/if}
 								</p>
 							{/if}
+							<!-- התראות לטלפון במכשיר הזה (push-client.js). המתג שמעל הוא רק הסכמה לקריאות עזרה -->
+							<gf-push style="margin-top:10px"></gf-push>
 						</div>
 					</div>
 					<!-- סוף grid שאלת ביטחון + התראות -->
