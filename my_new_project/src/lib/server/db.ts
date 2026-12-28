@@ -4,6 +4,7 @@
 // פריטים + קופת קהילה + משתמשים → Strapi 5 (async, cloud-persistent)
 // ============================================================
 
+import { realName } from '$lib/generatedName';
 import { randomBytes } from 'node:crypto';
 import { maskOwnRole } from './viewAs';
 import { strapiGet, strapiGetAll, strapiPost, strapiPut, strapiDelete, StrapiContentTypeError, findStrapiUpUsers, findStrapiUpUsersAll, updateStrapiUpUser } from './strapiClient.js';
@@ -259,10 +260,11 @@ function mapStrapiItem(item: StrapiItem): DbItem {
 }
 
 function mapUpUser(u: StrapiUpUser): DbUser {
+    const nickname = realName(u.nickname, u.email);
     return {
         id:            u.external_id   ?? String(u.id),
-        // nickname (שם עריך) גובר על username (שם כניסה)
-        name:          u.nickname      || u.username  || null,
+        // nickname (שם עריך) גובר על username (שם כניסה); שם שנוצר אוטומטית אינו שם
+        name:          nickname || realName(u.username, u.email) || null,
         email:         u.email         ?? null,
         phone:         u.phone         ?? '',
         neighborhood:  u.neighborhood  ?? '',
@@ -271,7 +273,7 @@ function mapUpUser(u: StrapiUpUser): DbUser {
         address:       u.address       ?? '',
         avatar_url:    u.avatar_url    ?? null,
         provider:      u.provider      ?? null,
-        nickname:      u.nickname      ?? '',
+        nickname,
         business:      u.business      ?? '',
         notifications: u.notifications ? 1 : 0,
         family_status: u.family_status ?? '',
@@ -2028,8 +2030,9 @@ export async function upsertUser(data: UpsertUserData, _jwt?: string): Promise<v
         updates.avatar_url = data.avatar_url;
     }
     // שם תצוגה מ-OAuth - רק אם המשתמש עדיין לא קבע nickname משלו
-    if (data.name && !user.nickname) {
-        updates.nickname = data.name;
+    const name = realName(data.name, user.email);
+    if (name && !realName(user.nickname, user.email)) {
+        updates.nickname = name;
     }
 
     if (Object.keys(updates).length > 0) {

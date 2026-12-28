@@ -4,6 +4,7 @@ import { getDbItemById, getItemsByUserId } from '$lib/server/db';
 import { withSinglesItemImageUrls } from '$lib/server/singlesImages';
 import { getUserByIdRetry, effectiveUserLocation } from '$lib/server/userLocation';
 import { categoryTier, tierMet, type TierUserFields } from '$lib/tiers';
+import { publicName, realName } from '$lib/generatedName';
 import type { PageServerLoad } from './$types';
 
 const DEDICATED_ROUTES: Record<string, string> = {
@@ -39,7 +40,7 @@ export const load: PageServerLoad = async (event) => {
             // עיר+שכונה אפקטיביות: פרופיל, ולרכז בלי עיר - מהשכונה שהוא מרכז ("שכונה (עיר)")
             const loc = effectiveUserLocation(u);
             userProfile = {
-                nickname:      (u.nickname || u.name || '') as string,
+                nickname:      publicName(u.nickname || u.name, u.email),
                 phone:         u.phone ?? '',
                 neighborhood:  loc.neighborhood,
                 city:          loc.city,
@@ -76,7 +77,7 @@ export const load: PageServerLoad = async (event) => {
         label: dbItem.label ?? '',
         description: dbItem.description ?? '',
         phone: dbItem.phone ?? '',
-        contact: dbItem.contact ?? '',
+        contact: realName(dbItem.contact, session?.user?.email),
         address: dbItem.address ?? '',
         neighborhood: dbItem.neighborhood ?? '',
         city: dbItem.city ?? '',
@@ -108,6 +109,11 @@ export const load: PageServerLoad = async (event) => {
                 .find(it => it.category === event.params.category);
             if (existing) editItem = toEditItem(withSinglesItemImageUrls(existing));
         } catch { /* אם הטעינה נכשלה - נמשיך כיצירת כרטיס חדש */ }
+    }
+
+    // כרטיס ישן שנשמר עם שם כניסה אוטומטי: השדה נפתח בלי השם הזה, כדי שימלאו שם אמיתי
+    if (editItem && typeof editItem.extra_fields.nickname === 'string') {
+        editItem.extra_fields = { ...editItem.extra_fields, nickname: realName(editItem.extra_fields.nickname, session?.user?.email) };
     }
 
     return {

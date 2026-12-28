@@ -294,7 +294,7 @@ export const categoryConfig: Record<string, CategoryConfig> = {
         color: 'red',
         priceRow: 6,
         fields: [
-            { key: 'nickname',    label: 'שם או כינוי',             type: 'text',     required: true,  placeholder: 'שם פרטי או כינוי' },
+            { key: 'nickname',    label: 'שם או כינוי',             type: 'text',     required: true,  placeholder: 'שם פרטי או כינוי', hint: 'זה השם שכולם רואים על הכרטיס' },
             { key: 'gender',      label: 'מין',                     type: 'select',   required: true,  options: ['גבר', 'אישה'] },
             { key: 'birth_date',  label: 'תאריך לידה',                type: 'date',     required: true,  hint: 'הגיל יחושב אוטומטית' },
             { key: 'sector',      label: 'מגזר / רקע',              type: 'select',   required: false, options: ['דתי', 'דתי-לאומי', 'חרדי', 'מסורתי', 'חילוני', 'מאמין'] },

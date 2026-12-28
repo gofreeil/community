@@ -7,6 +7,7 @@
     import LevelUpCard from '$lib/components/LevelUpCard.svelte';
     import { LS_KEY, DEFAULT_NEIGHBORHOOD, citiesAndNeighborhoods, effectiveNeighborhoods, defaultNeighborhoodFor } from '$lib/neighborhoodsData';
     import { nearestCityNeighborhood } from '$lib/neighborhoodCoords';
+    import { isGeneratedUsername } from '$lib/generatedName';
     import { getFormMemory, rememberFields } from '$lib/formMemory';
     import { saveDraftBackup, loadDraftBackup, clearDraftBackup } from '$lib/draftBackup';
     import NeighborhoodPicker from '$lib/components/NeighborhoodPicker.svelte';
@@ -728,6 +729,11 @@
                     locationTouched = true;
                 }
             } catch {}
+        }
+
+        // טיוטה או זיכרון-טפסים מלפני התיקון עלולים להחזיר שם כניסה אוטומטי
+        for (const k of ['contact', 'nickname']) {
+            if (k in formValues && isGeneratedUsername(getFieldValue(k), data.tierUser?.email)) setFieldValue(k, (autofillName && userProfile?.nickname) || '');
         }
 
         // מעכשיו מותר לשמור - הטיוטה הקיימת כבר שוחזרה ולא תידרס.

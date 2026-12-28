@@ -6,6 +6,7 @@ import type { Handle } from '@sveltejs/kit';
 import { upsertUser, getUserByEmail, getUserById, claimUnconfirmedAccount } from '$lib/server/db';
 import { strapiLogin, getStrapiMe } from '$lib/server/strapiClient';
 import { getOrCreateStrapiJwt } from '$lib/server/strapiJwt';
+import { realName } from '$lib/generatedName';
 import { notifyAdminsNewUser } from '$lib/server/userNotifications';
 
 /** קריאת ערך עוגייה מתוך כותרת Cookie גולמית (authorize מקבל Request, לא event.cookies) */
@@ -118,7 +119,7 @@ export const { handle, signIn, signOut } = !AUTH_SECRET
                 const id = communityUser?.id ?? `credentials_${emailLc}`;
                 return {
                     id,
-                    name:      communityUser?.name  ?? me.username ?? '',
+                    name:      communityUser?.name  ?? realName(me.username, emailLc),
                     email:     communityUser?.email ?? emailLc,
                     strapiJwt: jwt,
                 } as { id: string; name: string; email: string; strapiJwt: string };
@@ -153,7 +154,7 @@ export const { handle, signIn, signOut } = !AUTH_SECRET
                     const communityUser = await getUserByEmail(emailLc, jwt).catch(() => null);
                     return {
                         id:        communityUser?.id ?? `credentials_${emailLc}`,
-                        name:      communityUser?.name  ?? me.username ?? '',
+                        name:      communityUser?.name  ?? realName(me.username, emailLc),
                         email:     communityUser?.email ?? emailLc,
                         strapiJwt: jwt,
                     } as { id: string; name: string; email: string; strapiJwt: string };
@@ -374,6 +375,8 @@ export const { handle, signIn, signOut } = !AUTH_SECRET
             if (token.email) {
                 session.user.email = token.email as string;
             }
+            // סשן ישן שנשמר עם שם כניסה אוטומטי: מתנקה כבר בתצוגה (null, כדי שנפילות ה-?? יעבדו)
+            session.user.name = realName(token.name, token.email) || null;
             if (token.provider) {
                 (session.user as { provider?: string }).provider = token.provider as string;
             }

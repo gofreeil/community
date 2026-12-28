@@ -1,3 +1,4 @@
+import { publicName } from '$lib/generatedName';
 import { redirect, fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { createItem } from '$lib/server/db';
@@ -29,7 +30,7 @@ export const load: PageServerLoad = async (event) => {
         if (user) {
             const loc = effectiveUserLocation(user);
             defaults = {
-                name:         user.name ?? user.nickname ?? '',
+                name:         publicName(user.name, user.email),
                 phone:        user.phone ?? '',
                 neighborhood: loc.neighborhood,
                 city:         loc.city,

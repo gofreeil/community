@@ -76,7 +76,8 @@ function phoneOk(v: string | null | undefined): boolean {
 /** האם שדה בודד מסופק במידה מספקת לדרגה */
 export function fieldSatisfied(user: TierUserFields, key: TierFieldKey): boolean {
     switch (key) {
-        case 'name':         return !!user.name?.trim();
+        // אימייל מספיק: שם אינו נאסף בכרטיס ההשלמה (LevelUpCard), ולכן חשבון בלי שם אמיתי היה נחסם בלי מוצא
+        case 'name':         return !!(user.name?.trim() || user.email?.trim());
         case 'phone':        return phoneOk(user.phone);
         case 'city':         return !!user.city?.trim();
         case 'neighborhood': return !!user.neighborhood?.trim();
