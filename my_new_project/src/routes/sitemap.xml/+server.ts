@@ -47,6 +47,8 @@ export const GET: RequestHandler = async ({ setHeaders }) => {
         const items = await getAllItems();
         for (const it of items) {
             if (!it.id || !isFamilyItem(it.category)) continue;
+            // כרטיסי פנויים ופנויות הם אנשים, לא תוכן לגוגל (כמו באתר הפנויים; הדף עצמו noindex)
+            if (it.category?.startsWith('singles')) continue;
             urls.push(urlEntry(`/items/${it.id}`, { lastmod: it.created_at, priority: 0.6, changefreq: 'weekly' }));
         }
     } catch { /* אם Strapi נופל - מחזירים לפחות את הדפים הקבועים */ }

@@ -1362,6 +1362,9 @@
 
 <!-- ה-head (title + OG) ברכיב בלי בלוק style: רכיב עם style מדביק class="svelte-…"
      על תגי ה-meta, ווואטסאפ התעלם מהם. תמיד כל התגים, בלי בלוקי תנאי -->
+<svelte:head>
+    {#if item?.category?.startsWith('singles')}<meta name="robots" content="noindex" />{/if}
+</svelte:head>
 <ItemShareHead
     title={`${item ? displayLabel : tFn("item_not_found")} | קהילה בשכונה | יוצאים לחירות`}
     description={ogDescription}
