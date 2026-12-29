@@ -33,6 +33,7 @@
     import { imageDrop } from '$lib/imageDrop';
     import SinglesPersonalityQuiz from '$lib/components/SinglesPersonalityQuiz.svelte';
     import { QUIZ_FIELD_KEY } from '$lib/singlesQuizKey';
+    import { missingAnswers } from '$lib/singlesRequired';
     import ExtraContactsField from '$lib/components/ExtraContactsField.svelte';
     import { autoGrow } from '$lib/actions/autoGrow';
     import { EXTRA_CONTACTS_KEY, serializeExtraContacts, parseExtraContacts } from '$lib/extraContacts';
@@ -850,6 +851,12 @@
     // ---- Validation ----
     function validate(): string | null {
         invalidKey = '';
+        const short = isSinglesCard ? missingAnswers(formValues) : [];
+        if (short.length) {
+            level = 1; // השדות האלה ברמה 1, גם כשלחצו שמירה משאלון
+            invalidKey = short[0].key;
+            return `כדי לשלוח את הכרטיס לאישור חסר: ${short.map((m) => m.text).join(' · ')}`;
+        }
         // בקטגוריות mapFirst בודקים רק את שדות שלב-המפה (השאר נערך בדף הפריט)
         for (const field of activeFields) {
             if (!isFieldVisible(field)) continue;

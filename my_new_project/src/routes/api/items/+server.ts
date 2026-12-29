@@ -5,6 +5,7 @@ import { isPrivateCategory } from '$lib/itemCategories';
 import { categoryTier, tierMet } from '$lib/tiers';
 import { resolveItemCoords } from '$lib/server/geocode';
 import { isDisplayName } from '$lib/generatedName';
+import { missingAnswers } from '$lib/singlesRequired';
 import { singlesImageToken, singlesImageTokenMatches } from '$lib/server/singlesImages';
 import { Resend } from 'resend';
 import { env } from '$env/dynamic/private';
@@ -213,6 +214,12 @@ export const POST: RequestHandler = async (event) => {
     // שם הכרטיס בפנויים מופיע לכולם: שם משתמש, מייל או טלפון לא נשמרים כשם
     if (category === 'singles' && !isDisplayName(String(extra_fields?.nickname ?? ''))) {
         return json({ success: false, message: 'השם מופיע לכולם על הכרטיס. בשדה "שם או כינוי" צריך שם פרטי או כינוי באותיות, לא שם משתמש, מייל או טלפון' }, { status: 400 });
+    }
+
+    // בלי התשובות האלה כרטיס פנויים לא נשלח לאישור
+    const missing = category === 'singles' ? missingAnswers({ ...extra_fields, description: rest.description }) : [];
+    if (missing.length) {
+        return json({ success: false, message: `כדי לשלוח את הכרטיס לאישור חסר: ${missing.map((m) => m.text).join(' · ')}` }, { status: 400 });
     }
 
     const icon  = getCategoryIcon(category);
