@@ -17,8 +17,14 @@ export function realName(name: string | null | undefined, email: string | null |
     return isGeneratedUsername(name, email) ? '' : (name ?? '').trim();
 }
 
+/** שם שאפשר להציג לכולם על כרטיס: יש בו אותיות, והוא לא נראה כמו שם משתמש (dana88, dana_k), מייל או טלפון. זהה ל-singles/src/lib/singlesFields.ts */
+export function isDisplayName(name: string): boolean {
+    if (!/\p{L}/u.test(name) || name.includes('@')) return false;
+    return /[א-ת]/.test(name) || !/[\d_]/.test(name);
+}
+
 /** שם שמותר למלא מראש בטופס פומבי: בלי שם אוטומטי, כתובת מייל או תחילת המייל. עדיף שדה ריק */
 export function publicName(name: string | null | undefined, email: string | null | undefined): string {
     const n = realName(name, email);
-    return n.includes('@') || base(n.toLowerCase()) === base(localPart(email)) ? '' : n;
+    return !isDisplayName(n) || base(n.toLowerCase()) === base(localPart(email)) ? '' : n;
 }

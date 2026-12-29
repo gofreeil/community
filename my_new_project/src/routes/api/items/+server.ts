@@ -4,6 +4,7 @@ import { categoryConfig, getCategoryIcon, getCategoryColor } from '$lib/category
 import { isPrivateCategory } from '$lib/itemCategories';
 import { categoryTier, tierMet } from '$lib/tiers';
 import { resolveItemCoords } from '$lib/server/geocode';
+import { isDisplayName } from '$lib/generatedName';
 import { singlesImageToken, singlesImageTokenMatches } from '$lib/server/singlesImages';
 import { Resend } from 'resend';
 import { env } from '$env/dynamic/private';
@@ -207,6 +208,11 @@ export const POST: RequestHandler = async (event) => {
 
     if (!categoryConfig[category]) {
         return json({ success: false, message: 'קטגוריה לא תקינה' }, { status: 400 });
+    }
+
+    // שם הכרטיס בפנויים מופיע לכולם: שם משתמש, מייל או טלפון לא נשמרים כשם
+    if (category === 'singles' && !isDisplayName(String(extra_fields?.nickname ?? ''))) {
+        return json({ success: false, message: 'השם מופיע לכולם על הכרטיס. בשדה "שם או כינוי" צריך שם פרטי או כינוי באותיות, לא שם משתמש, מייל או טלפון' }, { status: 400 });
     }
 
     const icon  = getCategoryIcon(category);

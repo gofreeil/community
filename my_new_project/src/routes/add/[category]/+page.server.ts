@@ -4,7 +4,7 @@ import { getDbItemById, getItemsByUserId } from '$lib/server/db';
 import { withSinglesItemImageUrls } from '$lib/server/singlesImages';
 import { getUserByIdRetry, effectiveUserLocation } from '$lib/server/userLocation';
 import { categoryTier, tierMet, type TierUserFields } from '$lib/tiers';
-import { publicName, realName } from '$lib/generatedName';
+import { isDisplayName, publicName, realName } from '$lib/generatedName';
 import type { PageServerLoad } from './$types';
 
 const DEDICATED_ROUTES: Record<string, string> = {
@@ -113,7 +113,7 @@ export const load: PageServerLoad = async (event) => {
 
     // כרטיס ישן שנשמר עם שם כניסה אוטומטי: השדה נפתח בלי השם הזה, כדי שימלאו שם אמיתי
     if (editItem && typeof editItem.extra_fields.nickname === 'string') {
-        editItem.extra_fields = { ...editItem.extra_fields, nickname: realName(editItem.extra_fields.nickname, session?.user?.email) };
+        editItem.extra_fields = { ...editItem.extra_fields, nickname: isDisplayName(editItem.extra_fields.nickname) ? realName(editItem.extra_fields.nickname, session?.user?.email) : '' };
     }
 
     return {
