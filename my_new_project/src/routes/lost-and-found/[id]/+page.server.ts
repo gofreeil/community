@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { getDbItemById, resolveItem, deleteItem } from '$lib/server/db';
 import { isSuperAdmin } from '$lib/server/auth';
+import { withImageUrl } from '$lib/server/inlineImage';
 import type { PageServerLoad, Actions } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -10,7 +11,7 @@ export const load: PageServerLoad = async (event) => {
     const item = await getDbItemById(event.params.id);
     if (!item || item.category !== 'lost_and_found') throw error(404, 'מודעה לא נמצאה');
 
-    return { item, currentUserId: session?.user?.id ?? null, isSuperAdmin: isSuperAdmin(session) };
+    return { item: withImageUrl(item), currentUserId: session?.user?.id ?? null, isSuperAdmin: isSuperAdmin(session) };
 };
 
 export const actions: Actions = {

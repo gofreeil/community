@@ -1,6 +1,6 @@
 <script lang="ts">
 	import "../app.css";
-	import "flag-icons/css/flag-icons.min.css";
+	import "$lib/flags.css";
 	import "$lib/i18n";
 	import { _ } from "svelte-i18n";
 	import Header from "$lib/components/Header.svelte";
@@ -197,8 +197,6 @@
 <svelte:head>
 	<!-- אין כאן <title> בכוונה: כל דף מגדיר את ה-title שלו ב-<svelte:head>.
 	     title קבוע ב-layout היה דורס את ה-title של דף הבית. -->
-	<link rel="icon" href="/images/community-logo1.png" type="image/png" />
-	<link rel="apple-touch-icon" href="/images/community-logo1.png" />
 	<!-- tabnav: מושבת לבינתיים - לא רשום על הדומיין הנוכחי -->
 	<!-- <script src="https://widget.tabnav.com/widget.min.js.gz" defer></script> -->
 	<!-- <noscript>נדרש ג'אווה סקריפט כדי ש<a href="https://tabnav.com/he">הנגשת אתרים</a> תעבוד כראוי.</noscript> -->

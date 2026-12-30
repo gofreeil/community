@@ -9,6 +9,9 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { getAllUsers, getAllItems } from '$lib/server/db';
+import { publicUserKey } from '$lib/server/userAvatar';
+import { imageStamp } from '$lib/server/inlineImage';
+import { SITE_URL } from '$lib/seo';
 
 // "אושיות (רחובות)" → { name: "אושיות", city: "רחובות" }
 function parseArea(entry: string): { name: string; city: string } {
@@ -59,10 +62,13 @@ export const GET: RequestHandler = async () => {
                 }
 
                 return {
-                    id:             u.id,
+                    // לא u.id: הוא מכיל לפעמים את האימייל, והרשימה פתוחה לכל אחד
+                    id:             publicUserKey(u.id),
                     name:           u.name || u.nickname || 'רכז/ת',
                     phone:          u.phone || phoneFromEmail(u.email),
-                    avatar_url:     u.avatar_url ?? null,
+                    avatar_url:     u.avatar_url?.startsWith('data:')
+                        ? `${SITE_URL}/api/coordinators/${publicUserKey(u.id)}?v=${imageStamp(u.avatar_url)}`
+                        : u.avatar_url ?? null,
                     city:           u.city ?? '',
                     neighborhoods:  (u.coordinator_of ?? []).map(stripCity),
                     residentsCount: residentIds.size,

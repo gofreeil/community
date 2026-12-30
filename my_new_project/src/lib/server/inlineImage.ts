@@ -104,6 +104,28 @@ export function imageUnavailableResponse(where: string, e: unknown): Response {
     });
 }
 
+/** מודעה בפינת האבדות: extra_fields.image ככתובת (נתיב הקדימון של הפריט) ולא כ-base64 */
+export function withImageUrl<T extends { id: string; extra_fields: string | null }>(item: T): T {
+    if (!item.extra_fields?.includes('data:image')) return item;
+    try {
+        const ef = JSON.parse(item.extra_fields) as Record<string, unknown>;
+        if (typeof ef.image !== 'string' || !ef.image.startsWith('data:')) return item;
+        ef.image = `/api/items/${item.id}/og.jpg?v=${imageStamp(ef.image)}`;
+        return { ...item, extra_fields: JSON.stringify(ef) };
+    } catch {
+        return item;
+    }
+}
+
+/**
+ * אירוע מאושר כפי שהוא יוצא לכל גולש: התמונה ככתובת ולא כ-base64, ובלי מזהי
+ * היוצרים (credentials_<אימייל>), שאף מסך ציבורי לא משתמש בהם.
+ */
+export function publicEvent<T extends { id: string; image: string; creator_id: string; submitted_by_id: string }>(e: T): T {
+    const image = e.image.startsWith('data:') ? `/api/event-image/${e.id}?v=${imageStamp(e.image)}` : e.image;
+    return { ...e, image, creator_id: '', submitted_by_id: '' };
+}
+
 /**
  * מרוקן תמונות מוטבעות (ערכי data: ברמה העליונה של extra_fields) מרשומת פריט -
  * לדפים שמציגים את הפריט ברשימה בלי התמונות (למשל "הפרסומים שלי" בפרופיל,

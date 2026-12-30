@@ -1,6 +1,7 @@
 import { getItemsByCategory, createItem, resolveItem, getResolvedCount, getUserById, deleteItem } from '$lib/server/db';
 import { isSuperAdmin } from '$lib/server/auth';
 import { fail } from '@sveltejs/kit';
+import { withImageUrl } from '$lib/server/inlineImage';
 import type { PageServerLoad, Actions } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -25,7 +26,7 @@ export const load: PageServerLoad = async (event) => {
             getItemsByCategory('lost_and_found'),
             getResolvedCount('lost_and_found'),
         ]);
-        return { items, currentUserId: session?.user?.id ?? null, isSuperAdmin: isSuperAdmin(session), returnedCount, userCity, userNeighborhood };
+        return { items: items.map(withImageUrl), currentUserId: session?.user?.id ?? null, isSuperAdmin: isSuperAdmin(session), returnedCount, userCity, userNeighborhood };
     } catch (e) {
         console.warn('[lost-and-found] load failed:', e instanceof Error ? e.message : e);
         return { items: [], currentUserId: null, isSuperAdmin: isSuperAdmin(session), returnedCount: 0, userCity, userNeighborhood };

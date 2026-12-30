@@ -6,6 +6,7 @@ import { categoryTier, tierMet } from '$lib/tiers';
 import { resolveItemCoords } from '$lib/server/geocode';
 import { isDisplayName } from '$lib/generatedName';
 import { missingAnswers } from '$lib/singlesRequired';
+import { stripInlineImages } from '$lib/server/inlineImage';
 import { singlesImageToken, singlesImageTokenMatches } from '$lib/server/singlesImages';
 import { Resend } from 'resend';
 import { env } from '$env/dynamic/private';
@@ -174,7 +175,12 @@ export const GET: RequestHandler = async () => {
     // כרטיסי פנויים/פנויות (טלפון, תיאור אישי) שייכים ללוח הסגור בלבד - לא
     // ל-endpoint ציבורי שכל אחד יכול לקרוא.
     const items = await getAllItemsFull();
-    return json(items.filter((i) => !isPrivateCategory(i.category) && i.category !== 'singles'));
+    // בלי user_id (מכיל לפעמים את האימייל של המפרסם) ובלי התמונות המוטבעות (5MB בכל קריאה)
+    return json(
+        items
+            .filter((i) => !isPrivateCategory(i.category) && i.category !== 'singles')
+            .map((i) => ({ ...stripInlineImages(i), user_id: null })),
+    );
 };
 
 // ---- POST: create a new item ----

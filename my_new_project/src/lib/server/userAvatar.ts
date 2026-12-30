@@ -21,6 +21,11 @@ export function userAvatarTokenMatches(expected: string, given: string | null): 
     return timingSafeEqual(Buffer.from(expected), Buffer.from(given));
 }
 
+/** מפתח ציבורי קבוע למשתמש, במקום המזהה שלו (credentials_<אימייל>) - לנתונים שיוצאים לכל גולש */
+export function publicUserKey(userId: string): string {
+    return createHmac('sha256', SECRET).update(`public:${userId}`).digest('base64url').slice(0, 16);
+}
+
 /** מחליף avatar_url מוטבע (data:) בכתובת לנתיב המגיש; כתובת רגילה (גוגל וכו') נשארת */
 export function withUserAvatarUrl<T extends { id: string; avatar_url: string | null }>(u: T): T {
     const a = u.avatar_url ?? '';

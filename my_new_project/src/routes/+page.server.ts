@@ -2,7 +2,7 @@ import { getAllItems, getUserById, getEvents, type DbItem } from '$lib/server/db
 import { getIndexBusinesses } from '$lib/server/indexBusinesses';
 import { isPrivateCategory } from '$lib/itemCategories';
 import { getMapImage } from '$lib/mapImage';
-import { imageStamp } from '$lib/server/inlineImage';
+import { imageStamp, publicEvent } from '$lib/server/inlineImage';
 import { isAdmin } from '$lib/server/auth';
 import { getOpenChats, legacyChats } from '$lib/server/neighborhoodChats';
 import type { PageServerLoad } from './$types';
@@ -100,10 +100,12 @@ export const load: PageServerLoad = async (event) => {
         dbItems: [
             ...dbItems
                 .filter((i) => !isPrivateCategory(i.category))
-                .map((i) => (i.category === 'singles' ? redactSinglesForHome(i) : slimForHome(i))),
+                .map((i) => (i.category === 'singles' ? redactSinglesForHome(i) : slimForHome(i)))
+                // user_id מכיל לפעמים את כתובת האימייל של המפרסם, ודף הבית לא משתמש בו
+                .map((i) => ({ ...i, user_id: null })),
             ...indexItems,
         ],
-        events,
+        events: events.map(publicEvent),
         openChats,
         userNeighborhood,
         userCity,

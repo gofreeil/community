@@ -1,3 +1,4 @@
+import { publicEvent } from '$lib/server/inlineImage';
 import type { PageServerLoad, Actions } from './$types';
 import { fail } from '@sveltejs/kit';
 import { getEvents, getPendingEvents, createEvent, updateEventStatus, deleteEvent, getUserById, getEventApprovers, createItem } from '$lib/server/db';
@@ -33,7 +34,7 @@ export const load: PageServerLoad = async (event) => {
             : Promise.resolve([]),
     ]);
 
-    return { user, events, pendingEvents, isCoordinator, isAdmin };
+    return { user, events: events.map(publicEvent), pendingEvents, isCoordinator, isAdmin };
 };
 
 export const actions: Actions = {
