@@ -178,7 +178,7 @@ export const GET: RequestHandler = async () => {
     // בלי user_id (מכיל לפעמים את האימייל של המפרסם) ובלי התמונות המוטבעות (5MB בכל קריאה)
     return json(
         items
-            .filter((i) => !isPrivateCategory(i.category) && i.category !== 'singles')
+            .filter((i) => !isPrivateCategory(i.category) && !i.category.startsWith('singles'))
             .map((i) => ({ ...stripInlineImages(i), user_id: null })),
     );
 };

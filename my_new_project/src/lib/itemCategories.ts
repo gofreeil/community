@@ -51,9 +51,15 @@ export function isInternalCategory(category: string | null | undefined): boolean
 	return !!category && category.startsWith(INTERNAL_PREFIX);
 }
 
+/**
+ * כל singles_* (בקשות, התאמות, הצעות שידוך) הוא מידע אישי של שני אנשים. לפי קידומת ולא
+ * לפי רשימה: 'singles_suggestion' חסר ברשימה, וההצעות יצאו ב-/api/items הציבורי.
+ */
+const SINGLES_PREFIX = 'singles_';
+
 /** אסור להגיש במסלולים ציבוריים — תקשורת פרטית או רשומת תשתית. */
 export function isPrivateCategory(category: string | null | undefined): boolean {
-	return !!category && (PRIVATE_CATEGORIES.has(category) || isInternalCategory(category));
+	return !!category && (PRIVATE_CATEGORIES.has(category) || category.startsWith(SINGLES_PREFIX) || isInternalCategory(category));
 }
 
 /**

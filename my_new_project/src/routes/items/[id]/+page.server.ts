@@ -50,6 +50,11 @@ export const load: PageServerLoad = async (event) => {
             .map((f) => ({ key: f.key, label: f.label, value: String(extraFields[f.key] ?? '').trim() }))
             .filter((a) => a.value !== '');
         for (const f of matchmakerFields) delete extraFields[f.key];
+        // כותבי התגובות: המזהה (מכיל לפעמים אימייל) נשאר רק בתגובות של הצופה עצמו
+        if (Array.isArray(extraFields.comments)) {
+            extraFields.comments = extraFields.comments.map((c: { user_id?: string }) =>
+                ({ ...c, user_id: viewerId && c.user_id === viewerId ? viewerId : '' }));
+        }
         // שאלון ההתאמה (רמה 3) - פרטי, לא יוצא לדף הפריט
         delete extraFields.ai_quiz;
 
